@@ -294,6 +294,23 @@ async function getUserTeamForgeInvites(userId) {
   };
 }
 
+function isTfDeadlineExpired(raw) {
+  const str = String(raw || "").trim();
+  if (!str || str.toLowerCase() === "open") return false;
+  let endMs = NaN;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+  if (iso) {
+    endMs = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), 23, 59, 59, 999).getTime();
+  } else {
+    const parsed = new Date(str);
+    if (!Number.isNaN(parsed.getTime())) {
+      endMs = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59, 999).getTime();
+    }
+  }
+  if (Number.isNaN(endMs)) return false;
+  return Date.now() > endMs;
+}
+
 async function serializeTeamListing(row, currentUserId) {
   const isMine = Boolean(currentUserId && row.creator_user_id === currentUserId);
   const requests = isMine
@@ -405,6 +422,7 @@ async function serializeTeamListing(row, currentUserId) {
     maxMembers: row.max_members,
     mode: row.mode,
     deadline: row.deadline,
+    isExpired: isTfDeadlineExpired(row.deadline),
     neededRoles: safeParseJson(row.needed_roles_json, []),
     skills: safeParseJson(row.skills_json, []),
     description: row.description,
@@ -529,7 +547,8 @@ async function buildBootstrapPayload(userRow) {
   const savedOpps = {};
   for (const r of oppRows) savedOpps[r.opp_key] = true;
 
-  const teamforge = await Promise.all(tfRows.map((r) => serializeTeamListing(r, uid)));
+  const allTeamforge = await Promise.all(tfRows.map((r) => serializeTeamListing(r, uid)));
+  const teamforge = allTeamforge.filter((item) => item.isMine || item.isMember || !item.isExpired);
 
   const appliedMap = {};
   for (const r of appliedRows) appliedMap[r.listing_id] = true;
@@ -2449,7 +2468,8 @@ async function handleRequest(req, res) {
         db.prepare("SELECT * FROM teamforge_listings ORDER BY created_at DESC, rowid DESC").all(),
         getUserTeamForgeInvites(auth.row.id),
       ]);
-      const teamforge = await Promise.all(tfRows.map((r) => serializeTeamListing(r, auth.row.id)));
+      const allTeamforge = await Promise.all(tfRows.map((r) => serializeTeamListing(r, auth.row.id)));
+      const teamforge = allTeamforge.filter((item) => item.isMine || item.isMember || !item.isExpired);
       sendJson(res, 200, { ok: true, teamforge, teamInvites });
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err.message });
@@ -2476,7 +2496,7 @@ async function handleRequest(req, res) {
         Math.max(1, Number(b.currentMembers || 1)),
         Math.max(1, Number(b.maxMembers || 4)),
         String(b.mode || "Online"),
-        String(b.deadline || "Open"),
+        String(b.deadline || "").trim() || "Open",
         JSON.stringify(Array.isArray(b.neededRoles) ? b.neededRoles : []),
         JSON.stringify(Array.isArray(b.skills) ? b.skills : []),
         String(b.description || ""),
@@ -2904,6 +2924,10 @@ async function handleRequest(req, res) {
           return;
         }
 
+        if (isTfDeadlineExpired(target.deadline)) {
+          return sendJson(res, 400, { ok: false, error: "This listing's deadline has passed and it is no longer accepting requests." });
+        }
+
         const dup = await db.prepare("SELECT id, COALESCE(status, 'pending') AS status FROM teamforge_requests WHERE listing_id = ? AND applicant_user_id = ?")
           .get(listingId, auth.row.id);
         if (!dup) {
@@ -3031,7 +3055,7 @@ async function handleRequest(req, res) {
           Math.max(1, Number(b.currentMembers || existing.current_members)),
           Math.max(1, Number(b.maxMembers || existing.max_members)),
           String(b.mode || existing.mode),
-          String(b.deadline || existing.deadline),
+          String(b.deadline ?? existing.deadline).trim() || "Open",
           JSON.stringify(Array.isArray(b.neededRoles) ? b.neededRoles : []),
           JSON.stringify(Array.isArray(b.skills) ? b.skills : []),
           String(b.description || existing.description),

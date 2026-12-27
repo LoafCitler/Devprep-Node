@@ -8584,6 +8584,18 @@ body.dark-mode .tf-req-btn.accept {
   color: #ffffff;
 }
 
+.tf-mine-badge.expired {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.tf-field-hint {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.35;
+}
+
 .opp-card-rich h3 {
   font-size: 17px;
   letter-spacing: -0.01em;
@@ -8681,6 +8693,16 @@ body.dark-mode .tf-req-btn.accept {
 body.dark-mode .tf-mine-badge {
   background: #ffffff;
   color: #09090b;
+}
+
+body.dark-mode .tf-mine-badge.expired {
+  background: #450a0a;
+  color: #fca5a5;
+  border-color: #7f1d1d;
+}
+
+body.dark-mode .tf-field-hint {
+  color: #a1a1aa;
 }
 
 body.dark-mode .opp-card-rich .hack-tags span,
@@ -11983,6 +12005,18 @@ body:not(.dark-mode) .stat-ico.green {
   border-color: #09090b;
 }
 
+.tf-team-card .hack-tags span.tf-team-muted-chip {
+  background: #f8fafc;
+  color: #64748b;
+  border: 1px dashed #cbd5e1;
+  font-weight: 500;
+}
+
+.tf-team-details {
+  padding: 12px 0;
+  border-bottom: 1px solid #eef2f6;
+}
+
 .tf-team-muted-chip {
   font-size: 12.5px;
   font-weight: 500;
@@ -12105,6 +12139,16 @@ body.dark-mode .tf-team-card .hack-tags span.tf-role-chip {
   background: #ffffff;
   color: #09090b;
   border-color: #ffffff;
+}
+
+body.dark-mode .tf-team-card .hack-tags span.tf-team-muted-chip {
+  background: #18181b;
+  color: #a1a1aa;
+  border-color: #27272a;
+}
+
+body.dark-mode .tf-team-details {
+  border-bottom-color: #27272a;
 }
 
 body.dark-mode .tf-team-role-pill.lead {

@@ -6505,6 +6505,54 @@
     );
   }
 
+  function getTodayIsoDate() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function parseTfDeadlineDate(raw) {
+    const str = String(raw || "").trim();
+    if (!str || str.toLowerCase() === "open") return null;
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+    if (iso) {
+      const d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), 23, 59, 59, 999);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+    const parsed = new Date(str);
+    if (Number.isNaN(parsed.getTime())) return null;
+    return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59, 999);
+  }
+
+  function toTfDateInputValue(raw) {
+    const str = String(raw || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    const d = parseTfDeadlineDate(str);
+    if (!d) return "";
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatTfDeadline(raw) {
+    const str = String(raw || "").trim();
+    if (!str || str.toLowerCase() === "open") return "Open";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+      const d = parseTfDeadlineDate(str);
+      if (d) return d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+    }
+    return str;
+  }
+
+  function isTfDeadlineExpired(raw) {
+    const d = parseTfDeadlineDate(raw);
+    if (!d) return false;
+    return Date.now() > d.getTime();
+  }
+
   function formatTfDate(raw) {
     if (!raw) return "—";
     const str = String(raw).trim();
@@ -6574,6 +6622,7 @@
   function resetCreateFormMode() {
     tfState.editingId = null;
     if (tfCreateForm) tfCreateForm.reset();
+    if (tfInDeadline) tfInDeadline.min = getTodayIsoDate();
     if (tfRolePicker) tfRolePicker.querySelectorAll(".tf-pick-chip").forEach((c) => c.classList.remove("active"));
     if (tfCreateHeading) tfCreateHeading.textContent = "Create Hackathon Team Listing";
     if (tfCreateSub) {
@@ -6607,7 +6656,10 @@
     if (tfInCur) tfInCur.value = String(item.currentMembers || 1);
     if (tfInMax) tfInMax.value = String(item.maxMembers || 4);
     if (tfInMode) tfInMode.value = item.mode || "Online";
-    if (tfInDeadline) tfInDeadline.value = item.deadline || "";
+    if (tfInDeadline) {
+      tfInDeadline.removeAttribute("min");
+      tfInDeadline.value = toTfDateInputValue(item.deadline);
+    }
     if (tfInSkills) tfInSkills.value = (item.skills || []).join(", ");
     if (tfInContact) tfInContact.value = item.contact || "";
     if (tfInDesc) tfInDesc.value = item.description || "";
@@ -6665,6 +6717,7 @@
     const neededRoles = Array.isArray(item.neededRoles) ? item.neededRoles.filter(Boolean) : [];
     const skills = Array.isArray(item.skills) ? item.skills.filter(Boolean) : [];
     const applicants = Number(item.applicants || 0);
+    const isExpired = Boolean(item.isExpired || isTfDeadlineExpired(item.deadline));
     const card = document.createElement("article");
     card.className = "opp-card-rich";
     card.innerHTML = `
@@ -6672,7 +6725,7 @@
         <span class="tf-hack-banner">${item.hackathon}</span>
         ${
           item.isMine
-            ? `<span class="tf-mine-badge">Your Listing &bull; ${item.currentMembers}/${item.maxMembers}</span>`
+            ? `<span class="tf-mine-badge${isExpired ? " expired" : ""}">${isExpired ? "Expired &bull; Hidden" : `Your Listing &bull; ${item.currentMembers}/${item.maxMembers}`}</span>`
             : isMember
               ? `<span class="tf-rec-inv-pill accepted">Member &#10003;</span>`
               : isInvitedPending
@@ -6708,7 +6761,7 @@
       <div class="opp-specs-grid">
         <div class="opp-spec-item">
           <span>Deadline</span>
-          <strong>${escapeHtmlAttr(item.deadline || "Open")}</strong>
+          <strong>${escapeHtmlAttr(formatTfDeadline(item.deadline))}</strong>
         </div>
         <div class="opp-spec-item">
           <span>Requests</span>
@@ -7065,7 +7118,7 @@
       : `Joined${item.myRole || myInvite?.roleOffered ? ` • ${item.myRole || myInvite.roleOffered}` : ""}`;
     const createdDateStr = formatTfDate(item.createdAt);
     const joinedDateStr = !item.isMine ? formatTfDate(item.myJoinedAt || myInvite?.createdAt) : "";
-    const deadlineStr = item.deadline || "Open";
+    const deadlineStr = formatTfDeadline(item.deadline);
     const neededRoles = Array.isArray(item.neededRoles) ? item.neededRoles.filter(Boolean) : [];
     const skills = Array.isArray(item.skills) ? item.skills.filter(Boolean) : [];
     const showFallbackSelf = !item.isMine && membersList.length === 0;
@@ -7120,11 +7173,26 @@
         </div>
       </div>
 
-      <div class="tf-team-section">
-        <div class="tf-team-section-title">Requirements &amp; Stack</div>
-        <div class="hack-tags">
-          ${neededRoles.length ? neededRoles.map((r) => `<span class="tf-role-chip">Need: ${escapeHtmlAttr(r)}</span>`).join("") : `<span class="tf-team-muted-chip">No open roles listed</span>`}
-          ${skills.map((s) => `<span>${escapeHtmlAttr(s)}</span>`).join("")}
+      <div class="tf-card-details tf-team-details">
+        <div class="tf-detail-group">
+          <span class="tf-detail-label">Requirements</span>
+          <div class="hack-tags">
+            ${
+              neededRoles.length
+                ? neededRoles.map((r) => `<span class="tf-role-chip">${escapeHtmlAttr(r)}</span>`).join("")
+                : `<span class="tf-team-muted-chip">No open roles listed</span>`
+            }
+          </div>
+        </div>
+        <div class="tf-detail-group">
+          <span class="tf-detail-label">Tech Stack Used</span>
+          <div class="hack-tags">
+            ${
+              skills.length
+                ? skills.map((s) => `<span>${escapeHtmlAttr(s)}</span>`).join("")
+                : `<span class="tf-team-muted-chip">Not specified</span>`
+            }
+          </div>
         </div>
       </div>
 
@@ -7360,7 +7428,9 @@
     renderTeamForgeMine();
     renderTeamForgeTeams();
     if (!tfListingsGrid) return;
-    const openListings = tfListings.filter((item) => !item.isMine && !isTfJoined(item));
+    const openListings = tfListings.filter(
+      (item) => !item.isMine && !isTfJoined(item) && !item.isExpired && !isTfDeadlineExpired(item.deadline)
+    );
     if (tfCountListings) tfCountListings.textContent = `${openListings.length} Open`;
 
     const q = tfState.search.trim().toLowerCase();

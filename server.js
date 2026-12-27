@@ -1668,6 +1668,21 @@ function sanitizeOAuthNext(raw) {
   return /^[a-z0-9-]+$/i.test(val) ? val : "dashboard";
 }
 
+const SAFE_OAUTH_ERROR_CODES = new Set([
+  "google_email_unverified",
+  "google_profile_failed",
+  "google_token_failed",
+  "github_email_unverified",
+  "github_email_missing",
+  "github_profile_failed",
+  "github_token_failed",
+]);
+
+function toSafeOAuthError(err, fallback) {
+  const msg = String(err?.message || "").trim();
+  return SAFE_OAUTH_ERROR_CODES.has(msg) ? msg : fallback;
+}
+
 function redirectResponse(res, location, extraHeaders = {}) {
   res.writeHead(302, {
     Location: location,
@@ -2151,7 +2166,10 @@ async function handleRequest(req, res) {
         { "Set-Cookie": buildSessionCookie(token, req) }
       );
     } catch (err) {
-      redirectResponse(res, `/?oauth_error=${encodeURIComponent(err.message || "google_auth_failed")}`);
+      const ref = crypto.randomBytes(4).toString("hex");
+      console.error(`[DevPrep] Google OAuth callback error (ref=${ref}):`, err);
+      const codeOut = toSafeOAuthError(err, "google_auth_failed");
+      redirectResponse(res, `/?oauth_error=${encodeURIComponent(codeOut)}`);
     }
     return;
   }
@@ -2205,7 +2223,10 @@ async function handleRequest(req, res) {
         { "Set-Cookie": buildSessionCookie(token, req) }
       );
     } catch (err) {
-      redirectResponse(res, `/?oauth_error=${encodeURIComponent(err.message || "github_auth_failed")}`);
+      const ref = crypto.randomBytes(4).toString("hex");
+      console.error(`[DevPrep] GitHub OAuth callback error (ref=${ref}):`, err);
+      const codeOut = toSafeOAuthError(err, "github_auth_failed");
+      redirectResponse(res, `/?oauth_error=${encodeURIComponent(codeOut)}`);
     }
     return;
   }

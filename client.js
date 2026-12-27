@@ -9671,8 +9671,10 @@
         google_cancelled: "Google sign-in was cancelled.",
         github_cancelled: "GitHub sign-in was cancelled.",
         google_email_unverified: "Your Google email address must be verified to sign in.",
+        google_auth_failed: "Google sign-in failed. Please try again.",
         github_email_unverified: "Your GitHub account must have a verified email address to sign in.",
         github_email_missing: "No email was returned from GitHub. Enable a public or primary verified email on GitHub.",
+        github_auth_failed: "GitHub sign-in failed. Please try again.",
       };
       const friendlyMsg = errMap[oauthCallbackResult.error] || `OAuth sign-in error: ${oauthCallbackResult.error}`;
       showOAuthBanner({

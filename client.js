@@ -204,6 +204,10 @@
     } catch (_) {}
   }
 
+  function hasAuthSession() {
+    return Boolean(authToken || state.user?.id);
+  }
+
   async function apiRequest(path, { method = "GET", body = null, signal = null, headers: extraHeaders = {} } = {}) {
     try {
       const headers = { ...extraHeaders };
@@ -212,6 +216,7 @@
       const res = await fetch(path, {
         method,
         headers,
+        credentials: "same-origin",
         body: body !== null ? JSON.stringify(body) : undefined,
         signal: signal || undefined,
       });
@@ -332,6 +337,7 @@
     return String(str || "")
       .replace(/&/g, "&amp;")
       .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
   }
@@ -572,7 +578,7 @@
 
   function lockOrSignOut() {
     closeMobileDrawer();
-    if (authToken) {
+    if (hasAuthSession()) {
       apiRequest("/api/auth/logout", { method: "POST" });
       saveAuthToken("");
     }
@@ -966,7 +972,7 @@
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
       } catch (_) {}
-      if (authToken) {
+      if (hasAuthSession()) {
         apiRequest("/api/settings", { method: "PUT", body: { darkMode: Boolean(enabled) } });
       }
       if (typeof syncSettingsPanel === "function") syncSettingsPanel();
@@ -1876,10 +1882,12 @@
   async function callDevPrepAI({ chatInput, section, context = {}, signal }) {
     try {
       const headers = { "Content-Type": "application/json" };
+      if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
 
       const res = await fetch("/api/devprep-ai", {
         method: "POST",
         headers,
+        credentials: "same-origin",
         signal,
         body: JSON.stringify({
           chatInput,
@@ -2664,7 +2672,7 @@
     renderArenaTable();
     if (typeof renderDashboardHome === "function") renderDashboardHome();
     if (typeof updateSavedBadge === "function") updateSavedBadge();
-    if (authToken) {
+    if (hasAuthSession()) {
       apiRequest("/api/arena/star", { method: "POST", body: { problemId: probId } });
     }
     showToast(isSaved ? `Saved "${probTitle || "Problem"}" ★` : `Removed "${probTitle || "Problem"}" from Saved`);
@@ -2904,7 +2912,7 @@
           rowDelBtn.addEventListener("click", async (e) => {
             e.stopPropagation();
             if (!confirm(`Delete custom problem "${prob.title}"?`)) return;
-            if (authToken) {
+            if (hasAuthSession()) {
               await apiRequest(`/api/arena/custom-problems/${encodeURIComponent(prob.id)}`, { method: "DELETE" });
             }
             ARENA_PROBLEMS = ARENA_PROBLEMS.filter((x) => x.id !== prob.id);
@@ -2968,7 +2976,7 @@
       const pid = String(arenaState.activeProblemId || "");
       const note = arenaNotesTextarea?.value || "";
       arenaState.notes[pid] = note;
-      if (authToken) {
+      if (hasAuthSession()) {
         const res = await apiRequest("/api/arena/notes", { method: "PUT", body: { problemId: pid, note } });
         if (res.ok && arenaNotesStatus) arenaNotesStatus.textContent = "Saved to your account ✓";
       } else if (arenaNotesStatus) {
@@ -3150,7 +3158,7 @@
       if (delBtn) {
         delBtn.addEventListener("click", async () => {
           if (!confirm(`Remove "${item.title}" from Question Tracker?`)) return;
-          if (authToken) {
+          if (hasAuthSession()) {
             await apiRequest(`/api/arena/tracker/${encodeURIComponent(item.id)}`, { method: "DELETE" });
           }
           trackedQuestions = trackedQuestions.filter((x) => x.id !== item.id);
@@ -3557,7 +3565,7 @@
     let runtimeMs = 18;
     let usedServer = false;
 
-    if (authToken) {
+    if (hasAuthSession()) {
       arenaResultOutput.innerHTML = `<div class="lc-case-box">Running in DevPrep sandbox...</div>`;
       const serverRes = await apiRequest("/api/arena/submit", {
         method: "POST",
@@ -5831,7 +5839,7 @@
       const delCustomBtn = card.querySelector(".opp-del-custom-btn");
       if (delCustomBtn) {
         delCustomBtn.addEventListener("click", async () => {
-          if (authToken) {
+          if (hasAuthSession()) {
             await apiRequest(`/api/opportunities/custom/${encodeURIComponent(item.id)}`, { method: "DELETE" });
           }
           oppCustomData.hackathons = oppCustomData.hackathons.filter((x) => x.id !== item.id);
@@ -6122,7 +6130,7 @@
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
     } catch (_) {}
-    if (authToken) {
+    if (hasAuthSession()) {
       await apiRequest("/api/settings", {
         method: "PUT",
         body: {
@@ -6922,7 +6930,7 @@
     card.className = "opp-card-rich";
     card.innerHTML = `
       <div class="opp-card-top">
-        <span class="tf-hack-banner">${item.hackathon}</span>
+        <span class="tf-hack-banner">${escapeHtmlAttr(item.hackathon)}</span>
         ${
           item.isMine
             ? `<span class="tf-mine-badge${isExpired ? " expired" : ""}">${isExpired ? "Expired &bull; Hidden" : `Your Listing &bull; ${item.currentMembers}/${item.maxMembers}`}</span>`
@@ -6933,9 +6941,9 @@
                 : `<span class="opp-status-pill">${item.currentMembers} / ${item.maxMembers} Members</span>`
         }
       </div>
-      <h3>${item.project}</h3>
-      <div class="opp-org-name">Team Lead: ${item.lead} &bull; ${item.mode} &bull; ${spotsLeft > 0 ? `Needs ${spotsLeft} more` : "Team Full"}${item.updatedAt ? ` &bull; Edited ${item.updatedAt}` : ""}</div>
-      <p class="opp-card-desc">${item.description}</p>
+      <h3>${escapeHtmlAttr(item.project)}</h3>
+      <div class="opp-org-name">Team Lead: ${escapeHtmlAttr(item.lead)} &bull; ${escapeHtmlAttr(item.mode)} &bull; ${spotsLeft > 0 ? `Needs ${spotsLeft} more` : "Team Full"}${item.updatedAt ? ` &bull; Edited ${escapeHtmlAttr(item.updatedAt)}` : ""}</div>
+      <p class="opp-card-desc">${escapeHtmlAttr(item.description)}</p>
       <div class="tf-card-details">
         <div class="tf-detail-group">
           <span class="tf-detail-label">Requirements</span>
@@ -7171,7 +7179,7 @@
     const delBtn = card.querySelector(".tf-del-btn");
     if (delBtn) {
       delBtn.addEventListener("click", async () => {
-        if (authToken) {
+        if (hasAuthSession()) {
           const res = await apiRequest(`/api/teamforge/${encodeURIComponent(item.id)}`, {
             method: "DELETE",
           });
@@ -8107,7 +8115,7 @@
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
     } catch (_) {}
-    if (authToken) {
+    if (hasAuthSession()) {
       await apiRequest("/api/settings", {
         method: "PUT",
         body: {
@@ -8237,7 +8245,7 @@
 
       if (tfState.editingId) {
         let savedItem = null;
-        if (authToken) {
+        if (hasAuthSession()) {
           const res = await apiRequest(`/api/teamforge/${encodeURIComponent(tfState.editingId)}`, {
             method: "PUT",
             body: payload,
@@ -8263,7 +8271,7 @@
         showToast(`"${payload.project}" updated ✓`);
       } else {
         let newListing = null;
-        if (authToken) {
+        if (hasAuthSession()) {
           const res = await apiRequest("/api/teamforge", { method: "POST", body: payload });
           if (res.ok && res.data?.listing) newListing = res.data.listing;
         }
@@ -8318,7 +8326,7 @@
         contact: tfJoinShareContact?.checked,
         handle: tfJoinContactHandle?.value,
       });
-      if (authToken) {
+      if (hasAuthSession()) {
         const res = await apiRequest(`/api/teamforge/${encodeURIComponent(joinId)}/apply`, {
           method: "POST",
           body: applicantPayload,
@@ -8637,7 +8645,7 @@
     if (!oppSavedMap[key]) delete oppSavedMap[key];
     saveOppBookmarks();
     updateSavedBadge();
-    if (authToken) {
+    if (hasAuthSession()) {
       apiRequest("/api/saved/toggle", { method: "POST", body: { key } });
     }
     showToast(oppSavedMap[key] ? `Saved "${title}" to bookmarks ★` : `Removed "${title}" from Saved`);
@@ -8859,7 +8867,7 @@
           } else {
             delete oppSavedMap[item.key];
             saveOppBookmarks();
-            if (authToken) {
+            if (hasAuthSession()) {
               apiRequest("/api/saved/toggle", { method: "POST", body: { key: item.key } });
             }
             renderOpportunities();
@@ -8953,7 +8961,7 @@
         dBtn.addEventListener("click", () => {
           notifList = notifList.filter((x) => x.id !== n.id);
           saveNotifs();
-          if (authToken) {
+          if (hasAuthSession()) {
             apiRequest(`/api/notifications/${encodeURIComponent(n.id)}`, { method: "DELETE" });
           }
           renderNotificationsPanel();
@@ -8964,7 +8972,7 @@
         rBtn.addEventListener("click", () => {
           n.unread = false;
           saveNotifs();
-          if (authToken) {
+          if (hasAuthSession()) {
             apiRequest(`/api/notifications/${encodeURIComponent(n.id)}/read`, { method: "PATCH" });
           }
           renderNotificationsPanel();
@@ -8975,7 +8983,7 @@
         gBtn.addEventListener("click", () => {
           n.unread = false;
           saveNotifs();
-          if (authToken) {
+          if (hasAuthSession()) {
             apiRequest(`/api/notifications/${encodeURIComponent(n.id)}/read`, { method: "PATCH" });
           }
           updateNotifBadges();
@@ -9001,7 +9009,7 @@
     notifMarkAllBtn.addEventListener("click", () => {
       notifList.forEach((n) => (n.unread = false));
       saveNotifs();
-      if (authToken) {
+      if (hasAuthSession()) {
         apiRequest("/api/notifications/read-all", { method: "POST" });
       }
       renderNotificationsPanel();
@@ -9014,7 +9022,7 @@
     notifClearAllBtn.addEventListener("click", () => {
       notifList = [];
       saveNotifs();
-      if (authToken) {
+      if (hasAuthSession()) {
         apiRequest("/api/notifications", { method: "DELETE" });
       }
       renderNotificationsPanel();
@@ -9053,7 +9061,7 @@
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
     } catch (_) {}
-    if (authToken) {
+    if (hasAuthSession()) {
       apiRequest("/api/settings", { method: "PUT", body: appSettings });
     }
   }
@@ -9120,7 +9128,7 @@
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
       } catch (_) {}
-      if (authToken) {
+      if (hasAuthSession()) {
         await apiRequest("/api/settings", { method: "PUT", body: appSettings });
       }
       applySettingsToWorkspace();
@@ -9142,8 +9150,8 @@
       }
       const currentPassword = setCurrPass?.value || "";
       const newPassword = setNewPass?.value || "";
-      if (newPassword.length < 4) {
-        showToast("New password must be at least 4 characters.");
+      if (newPassword.length < 8) {
+        showToast("New password must be at least 8 characters.");
         return;
       }
       setPassBtn.disabled = true;
@@ -9178,7 +9186,7 @@
       localStorage.removeItem(ARENA_STARS_KEY);
       sessionStorage.removeItem(TF_DRAFT_KEY);
       sessionStorage.removeItem(TF_CREATE_OPEN_KEY);
-      if (authToken) {
+      if (hasAuthSession()) {
         const res = await apiRequest("/api/account/reset", { method: "POST", body: {} });
         if (res.ok && res.data?.bootstrap) {
           applyBootstrapData(res.data.bootstrap);
@@ -9268,11 +9276,15 @@
     }
 
     if (profCardLinks) {
+      const gh = safeHttpUrl(userProfile.github);
+      const xU = safeHttpUrl(userProfile.xUrl);
+      const li = safeHttpUrl(userProfile.linkedin);
+      const pf = safeHttpUrl(userProfile.portfolio);
       const linksHtml = `
-        ${userProfile.github ? `<a href="${escapeHtmlAttr(userProfile.github)}" target="_blank" rel="noopener noreferrer" class="btn-opp-sec" style="flex:0 0 auto;">GitHub &#8599;</a>` : ""}
-        ${userProfile.xUrl ? `<a href="${escapeHtmlAttr(userProfile.xUrl)}" target="_blank" rel="noopener noreferrer" class="btn-opp-sec" style="flex:0 0 auto;">X (Twitter) &#8599;</a>` : ""}
-        ${userProfile.linkedin ? `<a href="${escapeHtmlAttr(userProfile.linkedin)}" target="_blank" rel="noopener noreferrer" class="btn-opp-sec" style="flex:0 0 auto;">LinkedIn &#8599;</a>` : ""}
-        ${userProfile.portfolio ? `<a href="${escapeHtmlAttr(userProfile.portfolio)}" target="_blank" rel="noopener noreferrer" class="btn-opp-pri" style="flex:0 0 auto;">Portfolio &#8599;</a>` : ""}
+        ${gh ? `<a href="${escapeHtmlAttr(gh)}" target="_blank" rel="noopener noreferrer" class="btn-opp-sec" style="flex:0 0 auto;">GitHub &#8599;</a>` : ""}
+        ${xU ? `<a href="${escapeHtmlAttr(xU)}" target="_blank" rel="noopener noreferrer" class="btn-opp-sec" style="flex:0 0 auto;">X (Twitter) &#8599;</a>` : ""}
+        ${li ? `<a href="${escapeHtmlAttr(li)}" target="_blank" rel="noopener noreferrer" class="btn-opp-sec" style="flex:0 0 auto;">LinkedIn &#8599;</a>` : ""}
+        ${pf ? `<a href="${escapeHtmlAttr(pf)}" target="_blank" rel="noopener noreferrer" class="btn-opp-pri" style="flex:0 0 auto;">Portfolio &#8599;</a>` : ""}
       `.trim();
       profCardLinks.innerHTML = linksHtml || `<span style="font-size:12px;color:#64748b;">Add your GitHub, LinkedIn, X, or Portfolio URLs via Edit Profile.</span>`;
     }
@@ -9286,13 +9298,14 @@
         platforms.forEach((plat, idx) => {
           const row = document.createElement("div");
           row.className = "prof-plat-row";
+          const safePlatUrl = safeHttpUrl(plat.url);
           row.innerHTML = `
             <div class="prof-plat-meta">
-              <strong>${plat.name}</strong>
-              <span>${plat.handle || "Active Coder"}</span>
+              <strong>${escapeHtmlAttr(plat.name)}</strong>
+              <span>${escapeHtmlAttr(plat.handle || "Active Coder")}</span>
             </div>
             <div class="prof-plat-acts">
-              ${plat.url ? `<a href="${plat.url}" target="_blank" rel="noopener noreferrer" class="btn-opp-sec" style="flex:0 0 auto;padding:5px 10px;">Profile &#8599;</a>` : ""}
+              ${safePlatUrl ? `<a href="${escapeHtmlAttr(safePlatUrl)}" target="_blank" rel="noopener noreferrer" class="btn-opp-sec" style="flex:0 0 auto;padding:5px 10px;">Profile &#8599;</a>` : ""}
               <button type="button" class="prof-plat-del" title="Remove platform">&times;</button>
             </div>
           `;
@@ -9358,7 +9371,7 @@
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
       } catch (_) {}
-      if (authToken) {
+      if (hasAuthSession()) {
         await apiRequest("/api/settings", {
           method: "PUT",
           body: {
@@ -9575,10 +9588,10 @@
     if (window.location.protocol === "file:") return null;
     const url = new URL(window.location.href);
     const oauthToken = url.searchParams.get("oauth_token");
-    const oauthProvider = url.searchParams.get("oauth_provider") || "OAuth";
+    const oauthProvider = url.searchParams.get("oauth_provider") || "";
     const oauthNext = url.searchParams.get("oauth_next") || "dashboard";
     const oauthError = url.searchParams.get("oauth_error");
-    if (!oauthToken && !oauthError) return null;
+    if (!oauthToken && !oauthProvider && !oauthError) return null;
 
     url.searchParams.delete("oauth_token");
     url.searchParams.delete("oauth_provider");
@@ -9587,11 +9600,12 @@
     const remaining = url.searchParams.toString();
     window.history.replaceState(null, "", url.pathname + (remaining ? `?${remaining}` : "") + url.hash);
 
+    if (oauthError) return { ok: false, error: oauthError };
     if (oauthToken) {
       saveAuthToken(oauthToken);
-      return { ok: true, provider: oauthProvider, next: oauthNext };
+      return { ok: true, provider: oauthProvider || "OAuth", next: oauthNext };
     }
-    return { ok: false, error: oauthError };
+    return { ok: true, provider: oauthProvider || "OAuth", next: oauthNext, viaCookie: true };
   }
 
   const oauthCallbackResult = consumeOAuthUrlParams();
@@ -9657,6 +9671,7 @@
         google_cancelled: "Google sign-in was cancelled.",
         github_cancelled: "GitHub sign-in was cancelled.",
         google_email_unverified: "Your Google email address must be verified to sign in.",
+        github_email_unverified: "Your GitHub account must have a verified email address to sign in.",
         github_email_missing: "No email was returned from GitHub. Enable a public or primary verified email on GitHub.",
       };
       const friendlyMsg = errMap[oauthCallbackResult.error] || `OAuth sign-in error: ${oauthCallbackResult.error}`;
@@ -9669,7 +9684,7 @@
       return;
     }
 
-    if (!authToken) {
+    if (!authToken && !(oauthCallbackResult && oauthCallbackResult.ok) && !(initialRouteView && DASH_PANELS.has(initialRouteView))) {
       if (initialRouteView === "login") {
         openLoginPage();
       } else if (initialRouteView) {

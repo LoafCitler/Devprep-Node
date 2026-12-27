@@ -57,7 +57,6 @@ module.exports = async (req, res) => {
       JSON.stringify({
         ok: false,
         error: "Server initialization failed",
-        detail: loadError?.message || String(loadError),
       })
     );
     return;
@@ -76,7 +75,7 @@ module.exports = async (req, res) => {
     if (!res.headersSent) {
       res.statusCode = 500;
       res.setHeader("Content-Type", "application/json; charset=utf-8");
-      res.end(JSON.stringify({ ok: false, error: err?.message || "Internal server error" }));
+      res.end(JSON.stringify({ ok: false, error: "Internal server error" }));
     } else if (!res.writableEnded) {
       res.end();
     }

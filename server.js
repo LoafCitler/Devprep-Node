@@ -53,17 +53,90 @@ function loadProblemsDataset() {
 
 const SERVER_PROBLEMS = loadProblemsDataset();
 
+const SESSION_COOKIE_NAME = "dp_session";
+const SESSION_TTL_DAYS = Math.max(1, Number(process.env.SESSION_TTL_DAYS || 30));
+const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
+const SESSION_MAX_AGE_SEC = SESSION_TTL_DAYS * 24 * 60 * 60;
+
+function parseCookies(req) {
+  const raw = String(req.headers.cookie || "");
+  const out = {};
+  if (!raw) return out;
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) {
+      try {
+        out[key] = decodeURIComponent(val);
+      } catch (_) {
+        out[key] = val;
+      }
+    }
+  }
+  return out;
+}
+
+function isHttpsRequest(req) {
+  const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  return proto === "https" || Boolean(process.env.VERCEL);
+}
+
+function buildSessionCookie(token, req, maxAgeSec = SESSION_MAX_AGE_SEC) {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token || "")}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${Math.max(0, Math.floor(maxAgeSec))}`,
+  ];
+  if (isHttpsRequest(req)) parts.push("Secure");
+  return parts.join("; ");
+}
+
+function getClientIp(req) {
+  const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return fwd || req.socket?.remoteAddress || "unknown";
+}
+
+function sanitizeHttpUrl(raw) {
+  const str = String(raw || "").trim();
+  if (!str) return "";
+  try {
+    const u = new URL(str);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.toString().slice(0, 500) : "";
+  } catch (_) {
+    return "";
+  }
+}
+
 async function getAuthUser(req) {
   const auth = req.headers.authorization || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  const cookieToken = parseCookies(req)[SESSION_COOKIE_NAME] || "";
+  const token = bearer || cookieToken;
   if (!token) return null;
   const sess = await db.prepare(
-      `SELECT u.* FROM sessions s
+      `SELECT u.*, s.created_at AS __session_created_at FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ?`
     )
     .get(token);
-  return sess ? { token, row: sess } : null;
+  if (!sess) return null;
+  const createdRaw = String(sess.__session_created_at || "").trim();
+  if (createdRaw) {
+    const norm = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(createdRaw)
+      ? createdRaw.replace(" ", "T") + "Z"
+      : createdRaw;
+    const createdMs = Date.parse(norm);
+    if (!Number.isNaN(createdMs) && Date.now() - createdMs > SESSION_TTL_MS) {
+      await db.prepare("DELETE FROM sessions WHERE token = ?").run(token).catch(() => {});
+      return null;
+    }
+  }
+  delete sess.__session_created_at;
+  return { token, row: sess };
 }
 
 async function createUserSession(userId) {
@@ -603,17 +676,66 @@ async function judgeProblemInSandbox(prob, lang, code) {
     };
   }
   if (lang === "javascript") {
+    const casesJson = JSON.stringify(prob.testCases || []);
+    const harness = `${cleaned}
+
+const __dpCases = ${casesJson};
+const __dpOut = [];
+try {
+  const __dpFn = typeof ${prob.fnName} === "function" ? ${prob.fnName} : null;
+  if (!__dpFn) {
+    throw new Error(${JSON.stringify(`Function "${prob.fnName}" not found. Keep starter function name.`)});
+  }
+  for (let __i = 0; __i < __dpCases.length; __i++) {
+    const __c = __dpCases[__i];
+    const __args = JSON.parse(JSON.stringify(__c.args));
+    const __actual = __dpFn(...__args);
+    const __passed = JSON.stringify(__actual) === JSON.stringify(__c.expected);
+    __dpOut.push({ idx: __i + 1, label: __c.label, expected: __c.expected, actual: __actual, passed: __passed });
+  }
+  console.log("__DEVPREP_RESULTS__" + JSON.stringify(__dpOut));
+} catch (__e) {
+  console.log("__DEVPREP_ERR__" + (__e && __e.message ? __e.message : String(__e)));
+}
+`;
     try {
-      const results = prob.testCases.map((tc, i) => {
-        const clonedArgs = JSON.parse(JSON.stringify(tc.args));
-        const script = `${cleaned}\nif (typeof ${prob.fnName} !== "function") { throw new Error('Function "${prob.fnName}" not found. Keep starter function name.'); }\n${prob.fnName}(...__args);`;
-        const out = vm.runInNewContext(script, { __args: clonedArgs }, { timeout: 600 });
-        const passed = JSON.stringify(out) === JSON.stringify(tc.expected);
-        return { idx: i + 1, label: tc.label, expected: tc.expected, actual: out, passed };
-      });
-      return { compileErr: null, results, runtimeMs: Math.max(12, Date.now() - t0 + 18) };
+      const execOut = await executePlaygroundCodeIsolated({ language: "javascript", code: harness, stdin: "" });
+      if (execOut.compileError || execOut.runtimeError) {
+        return {
+          compileErr: execOut.compileError || execOut.runtimeError,
+          results: [],
+          runtimeMs: Math.max(12, Date.now() - t0),
+        };
+      }
+      const stdout = String(execOut.stdout || "");
+      const errLine = stdout.split(/\r?\n/).find((l) => l.startsWith("__DEVPREP_ERR__"));
+      if (errLine) {
+        return {
+          compileErr: errLine.slice("__DEVPREP_ERR__".length).trim(),
+          results: [],
+          runtimeMs: Math.max(12, Date.now() - t0),
+        };
+      }
+      const resLine = stdout.split(/\r?\n/).find((l) => l.startsWith("__DEVPREP_RESULTS__"));
+      if (!resLine) {
+        return {
+          compileErr: stdout.trim() || "JavaScript sandbox did not return structured test results.",
+          results: [],
+          runtimeMs: Math.max(12, Date.now() - t0),
+        };
+      }
+      const results = JSON.parse(resLine.slice("__DEVPREP_RESULTS__".length));
+      return {
+        compileErr: null,
+        results,
+        runtimeMs: Math.max(12, Number(execOut.executionTimeMs || Date.now() - t0)),
+      };
     } catch (err) {
-      return { compileErr: err.message || "Runtime Error", results: [], runtimeMs: Math.max(12, Date.now() - t0) };
+      return {
+        compileErr: err.message || "JavaScript sandbox execution unavailable right now.",
+        results: [],
+        runtimeMs: Math.max(12, Date.now() - t0),
+      };
     }
   }
 
@@ -639,7 +761,7 @@ except Exception as _e:
     print("__DEVPREP_ERR__" + str(_e))
 `;
     try {
-      const execOut = await executeInIsolatedSandbox("python", harness, "");
+      const execOut = await executePlaygroundCodeIsolated({ language: "python", code: harness, stdin: "" });
       if (execOut.compileError || execOut.runtimeError) {
         return {
           compileErr: execOut.compileError || execOut.runtimeError,
@@ -737,8 +859,12 @@ function loadEnvValue(key) {
   return "";
 }
 
-function sendJson(res, statusCode, payload) {
-  res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
+function sendJson(res, statusCode, payload, extraHeaders = {}) {
+  res.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "X-Content-Type-Options": "nosniff",
+    ...extraHeaders,
+  });
   res.end(JSON.stringify(payload));
 }
 
@@ -1542,8 +1668,13 @@ function sanitizeOAuthNext(raw) {
   return /^[a-z0-9-]+$/i.test(val) ? val : "dashboard";
 }
 
-function redirectResponse(res, location) {
-  res.writeHead(302, { Location: location, "Cache-Control": "no-store" });
+function redirectResponse(res, location, extraHeaders = {}) {
+  res.writeHead(302, {
+    Location: location,
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    ...extraHeaders,
+  });
   res.end();
 }
 
@@ -1667,21 +1798,25 @@ async function exchangeGithubCode({ code, cfg, redirectUri }) {
   if (userResp.status < 200 || userResp.status >= 300 || !ghUser.id) {
     throw new Error("github_profile_failed");
   }
-  let email = String(ghUser.email || "").trim();
-  if (!email) {
-    const emailsResp = await httpFetchJson(
-      "https://api.github.com/user/emails",
-      { method: "GET", headers: ghHeaders },
-      15000
-    );
-    const emailList = safeParseJson(emailsResp.data, []);
-    if (Array.isArray(emailList) && emailList.length) {
-      const preferred =
-        emailList.find((e) => e && e.primary && e.verified) ||
-        emailList.find((e) => e && e.verified) ||
-        emailList[0];
-      email = String(preferred?.email || "").trim();
+  let email = "";
+  const emailsResp = await httpFetchJson(
+    "https://api.github.com/user/emails",
+    { method: "GET", headers: ghHeaders },
+    15000
+  );
+  const emailList = safeParseJson(emailsResp.data, []);
+  if (Array.isArray(emailList) && emailList.length) {
+    const preferred =
+      emailList.find((e) => e && e.primary && e.verified) ||
+      emailList.find((e) => e && e.verified) ||
+      null;
+    if (preferred && preferred.email) {
+      email = String(preferred.email).trim();
+    } else {
+      throw new Error("github_email_unverified");
     }
+  } else if (ghUser.email) {
+    email = String(ghUser.email).trim();
   }
   if (!email) {
     throw new Error("github_email_missing");
@@ -1743,6 +1878,15 @@ async function handleRequest(req, res) {
   }
 
   if (urlPath === "/api/devprep-ai" && req.method === "POST") {
+    const auth = await getAuthUser(req);
+    if (!auth) {
+      sendJson(res, 401, { ok: false, error: "Please sign in to use DevPrep AI." });
+      return;
+    }
+    if (!checkRateLimit(auth.row.id, "devprep-ai", 25, 60000)) {
+      sendJson(res, 429, { ok: false, error: "AI rate limit reached. Please wait a moment." });
+      return;
+    }
     try {
       const body = await readJsonBody(req);
       const headerKey = typeof req.headers["x-gemini-key"] === "string" ? req.headers["x-gemini-key"].trim() : "";
@@ -1779,15 +1923,19 @@ async function handleRequest(req, res) {
 
   // ==================== FULL-STACK AUTH & DATABASE APIs ====================
   if (urlPath === "/api/auth/signup" && req.method === "POST") {
+    if (!checkRateLimit(`ip:${getClientIp(req)}`, "auth-signup", 10, 600000)) {
+      sendJson(res, 429, { ok: false, error: "Too many signup attempts. Please wait a few minutes." });
+      return;
+    }
     try {
       const body = await readJsonBody(req);
-      const name = String(body.name || "").trim() || "Developer";
-      const email = String(body.email || "").trim().toLowerCase();
+      const name = String(body.name || "").trim().slice(0, 120) || "Developer";
+      const email = String(body.email || "").trim().toLowerCase().slice(0, 200);
       const password = String(body.password || "");
-      const college = String(body.college || "").trim();
+      const college = String(body.college || "").trim().slice(0, 160);
 
-      if (!email || password.length < 4) {
-        sendJson(res, 400, { ok: false, error: "Valid email and password (4+ chars) required." });
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8) {
+        sendJson(res, 400, { ok: false, error: "Valid email and password (8+ chars) required." });
         return;
       }
       const existing = await db.prepare("SELECT id FROM users WHERE email = ?").get(email);
@@ -1806,19 +1954,29 @@ async function handleRequest(req, res) {
           hashPassword(password),
           college,
           JSON.stringify([]),
-          JSON.stringify({ defaultLang: "javascript", fontSize: "13.5px", alertHack: true, alertTeam: true, publicProfile: true })
+          JSON.stringify(DEFAULT_SETTINGS)
         );
       const userRow = await db.prepare("SELECT * FROM users WHERE id = ?").get(info.lastInsertRowid);
       await seedUserDefaults(userRow.id);
       const token = await createUserSession(userRow.id);
-      sendJson(res, 201, { ok: true, token, bootstrap: await buildBootstrapPayload(userRow) });
+      sendJson(
+        res,
+        201,
+        { ok: true, token, bootstrap: await buildBootstrapPayload(userRow) },
+        { "Set-Cookie": buildSessionCookie(token, req) }
+      );
     } catch (err) {
-      sendJson(res, 500, { ok: false, error: err.message });
+      console.error("[DevPrep] Signup error:", err);
+      sendJson(res, 500, { ok: false, error: "Could not create account. Please try again." });
     }
     return;
   }
 
   if (urlPath === "/api/auth/login" && req.method === "POST") {
+    if (!checkRateLimit(`ip:${getClientIp(req)}`, "auth-login", 20, 600000)) {
+      sendJson(res, 429, { ok: false, error: "Too many login attempts. Please wait a few minutes." });
+      return;
+    }
     try {
       const body = await readJsonBody(req);
       const email = String(body.email || "").trim().toLowerCase();
@@ -1829,25 +1987,41 @@ async function handleRequest(req, res) {
         return;
       }
       const token = await createUserSession(userRow.id);
-      sendJson(res, 200, { ok: true, token, bootstrap: await buildBootstrapPayload(userRow) });
+      sendJson(
+        res,
+        200,
+        { ok: true, token, bootstrap: await buildBootstrapPayload(userRow) },
+        { "Set-Cookie": buildSessionCookie(token, req) }
+      );
     } catch (err) {
-      sendJson(res, 500, { ok: false, error: err.message });
+      console.error("[DevPrep] Login error:", err);
+      sendJson(res, 500, { ok: false, error: "Could not sign in. Please try again." });
     }
     return;
   }
 
   if (urlPath === "/api/auth/demo" && req.method === "POST") {
+    if (!checkRateLimit(`ip:${getClientIp(req)}`, "auth-demo", 15, 600000)) {
+      sendJson(res, 429, { ok: false, error: "Too many demo login attempts. Please wait a few minutes." });
+      return;
+    }
     try {
       const body = await readJsonBody(req);
       const demoRow = await ensureDemoUser();
       if (body.name && String(body.name).trim() && demoRow.name === "Rohan Sharma") {
-        await db.prepare("UPDATE users SET name = ? WHERE id = ?").run(String(body.name).trim(), demoRow.id);
+        await db.prepare("UPDATE users SET name = ? WHERE id = ?").run(String(body.name).trim().slice(0, 120), demoRow.id);
       }
       const fresh = await db.prepare("SELECT * FROM users WHERE id = ?").get(demoRow.id);
       const token = await createUserSession(fresh.id);
-      sendJson(res, 200, { ok: true, token, bootstrap: await buildBootstrapPayload(fresh) });
+      sendJson(
+        res,
+        200,
+        { ok: true, token, bootstrap: await buildBootstrapPayload(fresh) },
+        { "Set-Cookie": buildSessionCookie(token, req) }
+      );
     } catch (err) {
-      sendJson(res, 500, { ok: false, error: err.message });
+      console.error("[DevPrep] Demo login error:", err);
+      sendJson(res, 500, { ok: false, error: "Could not start demo session." });
     }
     return;
   }
@@ -1857,19 +2031,22 @@ async function handleRequest(req, res) {
     if (auth) {
       await db.prepare("DELETE FROM sessions WHERE token = ?").run(auth.token);
     }
-    sendJson(res, 200, { ok: true });
+    sendJson(res, 200, { ok: true }, { "Set-Cookie": buildSessionCookie("", req, 0) });
     return;
   }
 
   if (urlPath === "/api/auth/change-password" && req.method === "POST") {
     const auth = await getAuthUser(req);
     if (!auth) return sendJson(res, 401, { ok: false, error: "Unauthorized" });
+    if (!checkRateLimit(auth.row.id, "auth-pass", 10, 600000)) {
+      return sendJson(res, 429, { ok: false, error: "Too many password change attempts. Please wait a few minutes." });
+    }
     try {
       const b = await readJsonBody(req);
       const currentPassword = String(b.currentPassword || "");
       const newPassword = String(b.newPassword || "");
-      if (newPassword.length < 4) {
-        return sendJson(res, 400, { ok: false, error: "New password must be at least 4 characters." });
+      if (newPassword.length < 8) {
+        return sendJson(res, 400, { ok: false, error: "New password must be at least 8 characters." });
       }
       const provider = String(auth.row.auth_provider || "email").toLowerCase();
       if (provider === "email" && !verifyPassword(currentPassword, auth.row.password_hash)) {
@@ -1970,7 +2147,8 @@ async function handleRequest(req, res) {
       const token = await createUserSession(userRow.id);
       redirectResponse(
         res,
-        `/?oauth_token=${encodeURIComponent(token)}&oauth_provider=Google&oauth_next=${encodeURIComponent(stateEntry.next)}`
+        `/?oauth_provider=Google&oauth_next=${encodeURIComponent(stateEntry.next)}`,
+        { "Set-Cookie": buildSessionCookie(token, req) }
       );
     } catch (err) {
       redirectResponse(res, `/?oauth_error=${encodeURIComponent(err.message || "google_auth_failed")}`);
@@ -2023,7 +2201,8 @@ async function handleRequest(req, res) {
       const token = await createUserSession(userRow.id);
       redirectResponse(
         res,
-        `/?oauth_token=${encodeURIComponent(token)}&oauth_provider=GitHub&oauth_next=${encodeURIComponent(stateEntry.next)}`
+        `/?oauth_provider=GitHub&oauth_next=${encodeURIComponent(stateEntry.next)}`,
+        { "Set-Cookie": buildSessionCookie(token, req) }
       );
     } catch (err) {
       redirectResponse(res, `/?oauth_error=${encodeURIComponent(err.message || "github_auth_failed")}`);
@@ -2046,29 +2225,46 @@ async function handleRequest(req, res) {
     if (!auth) return sendJson(res, 401, { ok: false, error: "Unauthorized" });
     try {
       const b = await readJsonBody(req);
+      const nextEmail = String(b.email || auth.row.email).trim().toLowerCase().slice(0, 200);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+        return sendJson(res, 400, { ok: false, error: "Please provide a valid email address." });
+      }
+      if (nextEmail !== String(auth.row.email || "").toLowerCase()) {
+        const taken = await db.prepare("SELECT id FROM users WHERE email = ? AND id != ?").get(nextEmail, auth.row.id);
+        if (taken) {
+          return sendJson(res, 409, { ok: false, error: "That email address is already linked to another account." });
+        }
+      }
+      const cleanPlatforms = Array.isArray(b.codingPlatforms)
+        ? b.codingPlatforms.slice(0, 20).map((p) => ({
+            name: String(p?.name || "Platform").trim().slice(0, 60),
+            handle: String(p?.handle || "").trim().slice(0, 100),
+            url: sanitizeHttpUrl(p?.url),
+          }))
+        : [];
       await db.prepare(
         `UPDATE users SET
           name = ?, college_sub = ?, email = ?, track = ?, skills = ?,
           github = ?, x_url = ?, linkedin = ?, portfolio = ?, bio = ?, coding_platforms_json = ?
          WHERE id = ?`
       ).run(
-        String(b.name || auth.row.name).trim(),
-        String(b.sub ?? auth.row.college_sub).trim(),
-        String(b.email || auth.row.email).trim().toLowerCase(),
-        String(b.track ?? auth.row.track).trim(),
-        String(b.skills ?? auth.row.skills).trim(),
-        String(b.github ?? auth.row.github).trim(),
-        String(b.xUrl ?? auth.row.x_url).trim(),
-        String(b.linkedin ?? auth.row.linkedin).trim(),
-        String(b.portfolio ?? auth.row.portfolio).trim(),
-        String(b.bio ?? auth.row.bio).trim(),
-        JSON.stringify(Array.isArray(b.codingPlatforms) ? b.codingPlatforms : []),
+        String(b.name || auth.row.name).trim().slice(0, 120),
+        String(b.sub ?? auth.row.college_sub).trim().slice(0, 160),
+        nextEmail,
+        String(b.track ?? auth.row.track).trim().slice(0, 160),
+        String(b.skills ?? auth.row.skills).trim().slice(0, 500),
+        sanitizeHttpUrl(b.github ?? auth.row.github),
+        sanitizeHttpUrl(b.xUrl ?? auth.row.x_url),
+        sanitizeHttpUrl(b.linkedin ?? auth.row.linkedin),
+        sanitizeHttpUrl(b.portfolio ?? auth.row.portfolio),
+        String(b.bio ?? auth.row.bio).trim().slice(0, 1000),
+        JSON.stringify(cleanPlatforms),
         auth.row.id
       );
       const updated = await db.prepare("SELECT * FROM users WHERE id = ?").get(auth.row.id);
       sendJson(res, 200, { ok: true, user: serializeUser(updated) });
     } catch (err) {
-      sendJson(res, 400, { ok: false, error: err.message });
+      sendJson(res, 400, { ok: false, error: "Could not update profile." });
     }
     return;
   }
@@ -2078,16 +2274,42 @@ async function handleRequest(req, res) {
     if (!auth) return sendJson(res, 401, { ok: false, error: "Unauthorized" });
     try {
       const b = await readJsonBody(req);
-      const merged = { ...DEFAULT_SETTINGS, ...safeParseJson(auth.row.settings_json, {}), ...b };
-      merged.teamShareBio = Boolean(merged.teamShareBio);
-      merged.teamShareLinks = Boolean(merged.teamShareLinks);
-      merged.teamShareEmail = Boolean(merged.teamShareEmail);
-      merged.teamShareContact = Boolean(merged.teamShareContact);
-      merged.teamContactHandle = String(merged.teamContactHandle || "").trim().slice(0, 200);
+      const prev = { ...DEFAULT_SETTINGS, ...safeParseJson(auth.row.settings_json, {}) };
+      const ALLOWED_BOOL_KEYS = [
+        "darkMode",
+        "alertHack",
+        "alertTeam",
+        "publicProfile",
+        "teamforgeRecommendOptIn",
+        "teamforgeShowEmailOnRecommend",
+        "teamforgeRecommendTipSeen",
+        "teamShareBio",
+        "teamShareLinks",
+        "teamShareEmail",
+        "teamShareContact",
+      ];
+      const ALLOWED_LANGS = new Set(["javascript", "python", "cpp", "c", "java"]);
+      const ALLOWED_FONT_SIZES = new Set(["12.5px", "13.5px", "15px"]);
+      const merged = { ...prev };
+      for (const k of ALLOWED_BOOL_KEYS) {
+        if (Object.prototype.hasOwnProperty.call(b, k)) merged[k] = Boolean(b[k]);
+      }
+      if (Object.prototype.hasOwnProperty.call(b, "defaultLang") && ALLOWED_LANGS.has(String(b.defaultLang))) {
+        merged.defaultLang = String(b.defaultLang);
+      }
+      if (Object.prototype.hasOwnProperty.call(b, "fontSize") && ALLOWED_FONT_SIZES.has(String(b.fontSize))) {
+        merged.fontSize = String(b.fontSize);
+      }
+      if (Object.prototype.hasOwnProperty.call(b, "teamforgePreferredRoles")) {
+        merged.teamforgePreferredRoles = String(b.teamforgePreferredRoles || "").trim().slice(0, 300);
+      }
+      if (Object.prototype.hasOwnProperty.call(b, "teamContactHandle")) {
+        merged.teamContactHandle = String(b.teamContactHandle || "").trim().slice(0, 200);
+      }
       await db.prepare("UPDATE users SET settings_json = ? WHERE id = ?").run(JSON.stringify(merged), auth.row.id);
       sendJson(res, 200, { ok: true, settings: merged });
     } catch (err) {
-      sendJson(res, 400, { ok: false, error: err.message });
+      sendJson(res, 400, { ok: false, error: "Could not save settings." });
     }
     return;
   }
@@ -4162,7 +4384,7 @@ async function safeHandleRequest(req, res) {
   } catch (err) {
     console.error("[DevPrep] Unhandled request error:", err);
     if (!res.headersSent) {
-      sendJson(res, 500, { ok: false, error: err?.message || "Internal server error" });
+      sendJson(res, 500, { ok: false, error: "Internal server error" });
     } else if (!res.writableEnded) {
       res.end();
     }

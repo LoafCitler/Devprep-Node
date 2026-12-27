@@ -613,6 +613,8 @@
       [PROFILE_KEY, SAVED_OPP_KEY, NOTIFS_KEY, TF_STORAGE_KEY, TF_APPLIED_KEY, ARENA_STARS_KEY].forEach((k) =>
         localStorage.removeItem(k)
       );
+      sessionStorage.removeItem(TF_DRAFT_KEY);
+      sessionStorage.removeItem(TF_CREATE_OPEN_KEY);
     } catch (_) {}
     syncAccessUI();
     resetSkillPathChat();
@@ -5986,6 +5988,8 @@
   // ==================== TEAMFORGE ENGINE (OPPORTUNITY LISTING + CREATE LISTING) ====================
   const TF_STORAGE_KEY = "devprep_tf_listings_v1";
   const TF_APPLIED_KEY = "devprep_tf_applied_v1";
+  const TF_DRAFT_KEY = "devprep_tf_create_draft_v1";
+  const TF_CREATE_OPEN_KEY = "devprep_tf_create_open_v1";
 
   const DEFAULT_TF_LISTINGS = [];
 
@@ -6059,6 +6063,7 @@
   const tfInSkills = document.getElementById("tf-in-skills");
   const tfInContact = document.getElementById("tf-in-contact");
   const tfInDesc = document.getElementById("tf-in-desc");
+  const tfClearDraftBtn = document.getElementById("tf-clear-draft-btn");
   const tfCancelCreate = document.getElementById("tf-cancel-create");
 
   const tfJoinModal = document.getElementById("tf-join-modal");
@@ -6615,12 +6620,139 @@
     }
     clearAutofilledSearchInputs();
     try {
-      if (!showFormInsideMine) sessionStorage.setItem(TF_TAB_KEY, tabKey);
+      sessionStorage.setItem(TF_TAB_KEY, tabKey);
+      if (isMine && !tfState.editingId) {
+        if (showFormInsideMine) sessionStorage.setItem(TF_CREATE_OPEN_KEY, "1");
+        else sessionStorage.removeItem(TF_CREATE_OPEN_KEY);
+      }
     } catch (_) {}
   }
 
-  function resetCreateFormMode() {
+  function isTfCreateOpen() {
+    try {
+      return sessionStorage.getItem(TF_CREATE_OPEN_KEY) === "1";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function clearTfCreateOpenFlag() {
+    try {
+      sessionStorage.removeItem(TF_CREATE_OPEN_KEY);
+    } catch (_) {}
+  }
+
+  function hasTfDraftContent(d) {
+    if (!d || typeof d !== "object") return false;
+    return Boolean(
+      (d.hackathon || "").trim() ||
+      (d.project || "").trim() ||
+      (d.deadline || "").trim() ||
+      (d.rolesExtra || "").trim() ||
+      (d.skills || "").trim() ||
+      (d.contact || "").trim() ||
+      (d.description || "").trim() ||
+      (Array.isArray(d.selectedRoles) && d.selectedRoles.length > 0) ||
+      (d.currentMembers && String(d.currentMembers) !== "1") ||
+      (d.maxMembers && String(d.maxMembers) !== "4") ||
+      (d.mode && d.mode !== "Online")
+    );
+  }
+
+  function readTfCreateFormSnapshot() {
+    const selectedRoles = [];
+    if (tfRolePicker) {
+      tfRolePicker.querySelectorAll(".tf-pick-chip.active").forEach((chip) => {
+        const r = chip.getAttribute("data-role");
+        if (r) selectedRoles.push(r);
+      });
+    }
+    return {
+      hackathon: tfInHackathon?.value || "",
+      project: tfInProject?.value || "",
+      lead: tfInLead?.value || "",
+      currentMembers: tfInCur?.value || "1",
+      maxMembers: tfInMax?.value || "4",
+      mode: tfInMode?.value || "Online",
+      deadline: tfInDeadline?.value || "",
+      selectedRoles,
+      rolesExtra: tfInRolesExtra?.value || "",
+      skills: tfInSkills?.value || "",
+      contact: tfInContact?.value || "",
+      description: tfInDesc?.value || "",
+    };
+  }
+
+  function loadTfCreateDraft() {
+    try {
+      const parsed = JSON.parse(sessionStorage.getItem(TF_DRAFT_KEY) || "null");
+      return hasTfDraftContent(parsed) ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function clearTfCreateDraft() {
+    try {
+      sessionStorage.removeItem(TF_DRAFT_KEY);
+    } catch (_) {}
+    if (tfClearDraftBtn) tfClearDraftBtn.classList.add("hidden");
+  }
+
+  function syncTfCreateDraftUI(hasDraft) {
+    if (tfState.editingId) {
+      if (tfClearDraftBtn) tfClearDraftBtn.classList.add("hidden");
+      return;
+    }
+    if (tfClearDraftBtn) tfClearDraftBtn.classList.toggle("hidden", !hasDraft);
+    if (tfCreateBadge) tfCreateBadge.textContent = hasDraft ? "Draft Saved" : "Instant Publish";
+  }
+
+  function saveTfCreateDraft() {
+    if (tfState.editingId) return;
+    const snap = readTfCreateFormSnapshot();
+    const hasDraft = hasTfDraftContent(snap);
+    try {
+      if (hasDraft) {
+        sessionStorage.setItem(TF_DRAFT_KEY, JSON.stringify(snap));
+      } else {
+        sessionStorage.removeItem(TF_DRAFT_KEY);
+      }
+    } catch (_) {}
+    syncTfCreateDraftUI(hasDraft);
+  }
+
+  function applyTfCreateDraft(draft) {
+    if (!draft) return;
+    if (tfInHackathon) tfInHackathon.value = draft.hackathon || "";
+    if (tfInProject) tfInProject.value = draft.project || "";
+    if (tfInLead) tfInLead.value = draft.lead || "";
+    if (tfInCur) tfInCur.value = String(draft.currentMembers || "1");
+    if (tfInMax) tfInMax.value = String(draft.maxMembers || "4");
+    if (tfInMode) {
+      tfInMode.value = draft.mode || "Online";
+      tfInMode.dispatchEvent(new Event("change"));
+    }
+    if (tfInDeadline) {
+      tfInDeadline.min = getTodayIsoDate();
+      tfInDeadline.value = draft.deadline || "";
+    }
+    const roleSet = new Set(Array.isArray(draft.selectedRoles) ? draft.selectedRoles : []);
+    if (tfRolePicker) {
+      tfRolePicker.querySelectorAll(".tf-pick-chip").forEach((chip) => {
+        chip.classList.toggle("active", roleSet.has(chip.getAttribute("data-role")));
+      });
+    }
+    if (tfInRolesExtra) tfInRolesExtra.value = draft.rolesExtra || "";
+    if (tfInSkills) tfInSkills.value = draft.skills || "";
+    if (tfInContact) tfInContact.value = draft.contact || "";
+    if (tfInDesc) tfInDesc.value = draft.description || "";
+    syncTfCreateDraftUI(true);
+  }
+
+  function resetCreateFormMode({ clearDraft = false } = {}) {
     tfState.editingId = null;
+    if (clearDraft) clearTfCreateDraft();
     if (tfCreateForm) tfCreateForm.reset();
     if (tfInDeadline) tfInDeadline.min = getTodayIsoDate();
     if (tfRolePicker) tfRolePicker.querySelectorAll(".tf-pick-chip").forEach((c) => c.classList.remove("active"));
@@ -6631,18 +6763,35 @@
     }
     if (tfCreateBadge) tfCreateBadge.textContent = "Instant Publish";
     if (tfSubmitCreate) tfSubmitCreate.textContent = "Publish Team Listing →";
+    if (tfClearDraftBtn) tfClearDraftBtn.classList.add("hidden");
   }
 
   function openTeamForgeCreate(prefillHackathon) {
-    resetCreateFormMode();
+    const draft = loadTfCreateDraft();
+    resetCreateFormMode({ clearDraft: false });
     switchTeamForgeTab("mine", true);
-    if (tfInHackathon && prefillHackathon) tfInHackathon.value = prefillHackathon;
-    if (tfInLead) tfInLead.value = state.user?.name || userProfile?.name || "Developer";
+    if (draft) {
+      applyTfCreateDraft(draft);
+      if (tfInHackathon && !tfInHackathon.value.trim() && prefillHackathon) {
+        tfInHackathon.value = prefillHackathon;
+        saveTfCreateDraft();
+      }
+      if (tfInLead && !tfInLead.value.trim()) {
+        tfInLead.value = state.user?.name || userProfile?.name || "Developer";
+      }
+    } else {
+      if (tfInHackathon && prefillHackathon) {
+        tfInHackathon.value = prefillHackathon;
+        saveTfCreateDraft();
+      }
+      if (tfInLead) tfInLead.value = state.user?.name || userProfile?.name || "Developer";
+    }
   }
 
   function openTeamForgeEdit(item) {
     tfState.editingId = item.id;
     switchTeamForgeTab("mine", true);
+    if (tfClearDraftBtn) tfClearDraftBtn.classList.add("hidden");
     if (tfCreateHeading) tfCreateHeading.textContent = `Edit Listing: ${item.project}`;
     if (tfCreateSub) {
       tfCreateSub.textContent = "Update roles needed, team member count, deadline, or project description anytime.";
@@ -7529,8 +7678,14 @@
   }
   if (tfTabMine) {
     tfTabMine.addEventListener("click", () => {
-      resetCreateFormMode();
-      switchTeamForgeTab("mine", false);
+      if (tfState.editingId) {
+        resetCreateFormMode({ clearDraft: false });
+        switchTeamForgeTab("mine", false);
+        return;
+      }
+      const keepFormOpen = isTfCreateOpen() && Boolean(loadTfCreateDraft());
+      if (!keepFormOpen) saveTfCreateDraft();
+      switchTeamForgeTab("mine", keepFormOpen);
     });
   }
   if (tfTabInvites) {
@@ -7943,9 +8098,21 @@
     });
   }
   if (tfMineNewBtn) tfMineNewBtn.addEventListener("click", () => openTeamForgeCreate(""));
+  if (tfClearDraftBtn) {
+    tfClearDraftBtn.addEventListener("click", () => {
+      resetCreateFormMode({ clearDraft: true });
+      if (tfInLead) tfInLead.value = state.user?.name || userProfile?.name || "Developer";
+      showToast("Draft cleared.");
+    });
+  }
   if (tfCancelCreate) {
     tfCancelCreate.addEventListener("click", () => {
-      resetCreateFormMode();
+      if (tfState.editingId) {
+        resetCreateFormMode({ clearDraft: false });
+      } else {
+        saveTfCreateDraft();
+      }
+      clearTfCreateOpenFlag();
       switchTeamForgeTab("mine", false);
     });
   }
@@ -7970,8 +8137,16 @@
 
   if (tfRolePicker) {
     tfRolePicker.querySelectorAll(".tf-pick-chip").forEach((chip) => {
-      chip.addEventListener("click", () => chip.classList.toggle("active"));
+      chip.addEventListener("click", () => {
+        chip.classList.toggle("active");
+        saveTfCreateDraft();
+      });
     });
+  }
+
+  if (tfCreateForm) {
+    tfCreateForm.addEventListener("input", () => saveTfCreateDraft());
+    tfCreateForm.addEventListener("change", () => saveTfCreateDraft());
   }
 
   if (tfCreateForm) {
@@ -8052,8 +8227,9 @@
         }
         tfListings.unshift(newListing);
         saveTfListings();
-        resetCreateFormMode();
-        switchTeamForgeTab("mine");
+        clearTfCreateOpenFlag();
+        resetCreateFormMode({ clearDraft: true });
+        switchTeamForgeTab("mine", false);
         renderTeamForgeListings();
         showToast(`"${newListing.project}" published to Your Listings ✓`);
       }
@@ -8961,6 +9137,8 @@
       localStorage.removeItem(NOTIFS_KEY);
       localStorage.removeItem(SETTINGS_KEY);
       localStorage.removeItem(ARENA_STARS_KEY);
+      sessionStorage.removeItem(TF_DRAFT_KEY);
+      sessionStorage.removeItem(TF_CREATE_OPEN_KEY);
       if (authToken) {
         const res = await apiRequest("/api/account/reset", { method: "POST", body: {} });
         if (res.ok && res.data?.bootstrap) {
@@ -9382,7 +9560,12 @@
   function restorePersistedSubTabs() {
     try {
       const savedTfTab = sessionStorage.getItem(TF_TAB_KEY);
-      if (savedTfTab === "mine" || savedTfTab === "invites" || savedTfTab === "listings" || savedTfTab === "teams") {
+      const keepCreateOpen = isTfCreateOpen();
+      if (savedTfTab === "mine" && keepCreateOpen) {
+        const draft = loadTfCreateDraft();
+        if (draft) applyTfCreateDraft(draft);
+        switchTeamForgeTab("mine", true);
+      } else if (savedTfTab === "mine" || savedTfTab === "invites" || savedTfTab === "listings" || savedTfTab === "teams") {
         switchTeamForgeTab(savedTfTab, false);
       }
       const savedOppTab = sessionStorage.getItem(OPP_TAB_KEY);
@@ -9660,6 +9843,8 @@
   populateHackathonDatalist();
   renderTeamForgeListings();
   renderDashboardTeamForgeStatus();
+  const savedTfDraft = loadTfCreateDraft();
+  if (savedTfDraft) applyTfCreateDraft(savedTfDraft);
   updateSavedBadge();
   updateNotifBadges();
   renderDashboardHome();

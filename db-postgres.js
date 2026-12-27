@@ -50,13 +50,29 @@ const SERIAL_INSERT_TABLES = new Set([
   "playground_versions",
 ]);
 
+function normalizeSslMode(connectionString) {
+  if (!connectionString || /localhost|127\.0\.0\.1/.test(connectionString)) {
+    return connectionString;
+  }
+  try {
+    const parsed = new URL(connectionString);
+    const mode = (parsed.searchParams.get("sslmode") || "").toLowerCase();
+    const hasLibpqCompat = parsed.searchParams.has("uselibpqcompat");
+    if (!hasLibpqCompat && (mode === "prefer" || mode === "require" || mode === "verify-ca")) {
+      parsed.searchParams.set("sslmode", "verify-full");
+      return parsed.toString();
+    }
+  } catch (_) {}
+  return connectionString;
+}
+
 function getDatabaseUrl({ direct = false } = {}) {
   const pooled =
     process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL || "";
-  if (direct) {
-    return process.env.DATABASE_URL_UNPOOLED || process.env.POSTGRES_URL_NON_POOLING || pooled;
-  }
-  return pooled;
+  const raw = direct
+    ? process.env.DATABASE_URL_UNPOOLED || process.env.POSTGRES_URL_NON_POOLING || pooled
+    : pooled;
+  return normalizeSslMode(raw);
 }
 
 function getSslConfig(connectionString) {

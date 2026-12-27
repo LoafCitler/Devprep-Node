@@ -487,6 +487,11 @@ const DEFAULT_SETTINGS = {
   teamforgeShowEmailOnRecommend: false,
   teamforgePreferredRoles: "",
   teamforgeRecommendTipSeen: false,
+  teamShareBio: true,
+  teamShareLinks: true,
+  teamShareEmail: false,
+  teamShareContact: false,
+  teamContactHandle: "",
 };
 
 function seedInitialListings() {

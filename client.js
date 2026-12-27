@@ -6071,6 +6071,150 @@
   const tfJoinName = document.getElementById("tf-join-name");
   const tfJoinRole = document.getElementById("tf-join-role");
   const tfJoinNote = document.getElementById("tf-join-note");
+  const tfJoinShareBio = document.getElementById("tf-join-share-bio");
+  const tfJoinShareLinks = document.getElementById("tf-join-share-links");
+  const tfJoinShareEmail = document.getElementById("tf-join-share-email");
+  const tfJoinShareContact = document.getElementById("tf-join-share-contact");
+  const tfJoinContactWrap = document.getElementById("tf-join-contact-wrap");
+  const tfJoinContactHandle = document.getElementById("tf-join-contact-handle");
+
+  const tfAcceptInvModal = document.getElementById("tf-accept-invite-modal");
+  const tfAcceptInvBadge = document.getElementById("tf-accept-inv-badge");
+  const tfAcceptInvTitle = document.getElementById("tf-accept-inv-title");
+  const tfAcceptInvSub = document.getElementById("tf-accept-inv-sub");
+  const tfAcceptInvClose = document.getElementById("tf-accept-inv-close");
+  const tfAcceptInvCancel = document.getElementById("tf-accept-inv-cancel");
+  const tfAcceptInvForm = document.getElementById("tf-accept-inv-form");
+  const tfAcceptInvSubmit = document.getElementById("tf-accept-inv-submit");
+  const tfAccShareBio = document.getElementById("tf-acc-share-bio");
+  const tfAccShareLinks = document.getElementById("tf-acc-share-links");
+  const tfAccShareEmail = document.getElementById("tf-acc-share-email");
+  const tfAccShareContact = document.getElementById("tf-acc-share-contact");
+  const tfAccContactWrap = document.getElementById("tf-acc-contact-wrap");
+  const tfAccContactHandle = document.getElementById("tf-acc-contact-handle");
+  let pendingAcceptInvite = null;
+
+  function syncShareContactWrap(toggleEl, wrapEl) {
+    if (wrapEl) wrapEl.classList.toggle("hidden", !Boolean(toggleEl?.checked));
+  }
+
+  function populateShareControls(bioEl, linksEl, emailEl, contactEl, wrapEl, handleEl) {
+    if (bioEl) bioEl.checked = appSettings.teamShareBio !== false;
+    if (linksEl) linksEl.checked = appSettings.teamShareLinks !== false;
+    if (emailEl) emailEl.checked = Boolean(appSettings.teamShareEmail);
+    if (contactEl) contactEl.checked = Boolean(appSettings.teamShareContact);
+    if (handleEl) handleEl.value = appSettings.teamContactHandle || "";
+    syncShareContactWrap(contactEl, wrapEl);
+  }
+
+  async function persistTeamSharingSettings({ bio, links, email, contact, handle }) {
+    appSettings.teamShareBio = Boolean(bio);
+    appSettings.teamShareLinks = Boolean(links);
+    appSettings.teamShareEmail = Boolean(email);
+    appSettings.teamShareContact = Boolean(contact);
+    appSettings.teamContactHandle = String(handle || "").trim().slice(0, 200);
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
+    } catch (_) {}
+    if (authToken) {
+      await apiRequest("/api/settings", {
+        method: "PUT",
+        body: {
+          teamShareBio: appSettings.teamShareBio,
+          teamShareLinks: appSettings.teamShareLinks,
+          teamShareEmail: appSettings.teamShareEmail,
+          teamShareContact: appSettings.teamShareContact,
+          teamContactHandle: appSettings.teamContactHandle,
+        },
+      });
+    }
+    if (typeof syncSettingsPanel === "function") syncSettingsPanel();
+    if (typeof renderProfilePanel === "function") renderProfilePanel();
+  }
+
+  if (tfJoinShareContact) {
+    tfJoinShareContact.addEventListener("change", () => syncShareContactWrap(tfJoinShareContact, tfJoinContactWrap));
+  }
+  if (tfAccShareContact) {
+    tfAccShareContact.addEventListener("change", () => syncShareContactWrap(tfAccShareContact, tfAccContactWrap));
+  }
+
+  function closeTfAcceptInviteModal() {
+    if (tfAcceptInvModal) tfAcceptInvModal.classList.add("hidden");
+    pendingAcceptInvite = null;
+    if (tfAcceptInvSubmit) tfAcceptInvSubmit.disabled = false;
+  }
+
+  function openTfAcceptInviteModal(inv) {
+    if (!tfAcceptInvModal || !inv) return;
+    pendingAcceptInvite = inv;
+    if (tfAcceptInvBadge) tfAcceptInvBadge.textContent = inv.roleOffered ? `Role: ${inv.roleOffered}` : "Accept Invite";
+    if (tfAcceptInvTitle) tfAcceptInvTitle.textContent = `Join ${inv.project || "Squad"}`;
+    if (tfAcceptInvSub) {
+      const subParts = [
+        inv.inviterName ? `Invited by ${inv.inviterName}` : "",
+        inv.hackathon || "",
+      ].filter(Boolean);
+      tfAcceptInvSub.textContent = subParts.join(" • ") || "Choose what your new teammates can see about you";
+    }
+    populateShareControls(
+      tfAccShareBio,
+      tfAccShareLinks,
+      tfAccShareEmail,
+      tfAccShareContact,
+      tfAccContactWrap,
+      tfAccContactHandle
+    );
+    if (tfAcceptInvSubmit) tfAcceptInvSubmit.disabled = false;
+    tfAcceptInvModal.classList.remove("hidden");
+  }
+
+  if (tfAcceptInvClose) tfAcceptInvClose.addEventListener("click", closeTfAcceptInviteModal);
+  if (tfAcceptInvCancel) tfAcceptInvCancel.addEventListener("click", closeTfAcceptInviteModal);
+  if (tfAcceptInvModal) {
+    tfAcceptInvModal.addEventListener("click", (e) => {
+      if (e.target === tfAcceptInvModal) closeTfAcceptInviteModal();
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && tfAcceptInvModal && !tfAcceptInvModal.classList.contains("hidden")) {
+      closeTfAcceptInviteModal();
+    }
+  });
+  if (tfAcceptInvForm) {
+    tfAcceptInvForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!pendingAcceptInvite) return;
+      const inv = pendingAcceptInvite;
+      if (tfAcceptInvSubmit) tfAcceptInvSubmit.disabled = true;
+      await persistTeamSharingSettings({
+        bio: tfAccShareBio?.checked,
+        links: tfAccShareLinks?.checked,
+        email: tfAccShareEmail?.checked,
+        contact: tfAccShareContact?.checked,
+        handle: tfAccContactHandle?.value,
+      });
+      const res = await apiRequest(`/api/teamforge/invites/${encodeURIComponent(inv.id)}/respond`, {
+        method: "POST",
+        body: { decision: "accept" },
+      });
+      if (res.ok && res.data?.invites) {
+        tfInvitesState.received = res.data.invites.received || [];
+        tfInvitesState.sent = res.data.invites.sent || [];
+        if (res.data.listing) {
+          const idx = tfListings.findIndex((x) => x.id === res.data.listing.id);
+          if (idx !== -1) tfListings[idx] = res.data.listing;
+        }
+        closeTfAcceptInviteModal();
+        renderTeamForgeListings();
+        renderTeamForgeInvites();
+        showToast(`Joined ${inv.project || "team"}! Moved to Your Teams ✓`);
+      } else {
+        if (tfAcceptInvSubmit) tfAcceptInvSubmit.disabled = false;
+        showToast(res.data?.error || "Could not accept invitation.");
+      }
+    });
+  }
 
   function saveTfListings() {
     try {
@@ -6125,6 +6269,233 @@
   const tfOptinTipProfile = document.getElementById("tf-optin-tip-profile");
   const tfOptinTipEnable = document.getElementById("tf-optin-tip-enable");
   const tfOptinTipEmail = document.getElementById("tf-optin-tip-email");
+
+  const tfMemberModal = document.getElementById("tf-member-modal");
+  const tfMemModalBadge = document.getElementById("tf-mem-modal-badge");
+  const tfMemModalTitle = document.getElementById("tf-mem-modal-title");
+  const tfMemModalSub = document.getElementById("tf-mem-modal-sub");
+  const tfMemModalBody = document.getElementById("tf-mem-modal-body");
+  const tfMemModalClose = document.getElementById("tf-mem-modal-close");
+  const tfMemModalDone = document.getElementById("tf-mem-modal-done");
+  const tfMemPrivacyBtn = document.getElementById("tf-mem-privacy-btn");
+
+  function safeHttpUrl(raw) {
+    const str = String(raw || "").trim();
+    if (!str) return "";
+    return /^https?:\/\//i.test(str) ? str : "";
+  }
+
+  function closeTfMemberModal() {
+    if (tfMemberModal) tfMemberModal.classList.add("hidden");
+  }
+
+  if (tfMemModalClose) tfMemModalClose.addEventListener("click", closeTfMemberModal);
+  if (tfMemModalDone) tfMemModalDone.addEventListener("click", closeTfMemberModal);
+  if (tfMemberModal) {
+    tfMemberModal.addEventListener("click", (e) => {
+      if (e.target === tfMemberModal) closeTfMemberModal();
+    });
+  }
+  if (tfMemPrivacyBtn) {
+    tfMemPrivacyBtn.addEventListener("click", () => {
+      closeTfMemberModal();
+      navigateTo("settings");
+      const target = document.getElementById("set-team-sharing-section");
+      if (target) {
+        setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+      }
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && tfMemberModal && !tfMemberModal.classList.contains("hidden")) {
+      closeTfMemberModal();
+    }
+  });
+
+  async function openTfMemberModal(listing, userId, fallbackName, fallbackRole) {
+    if (!tfMemberModal || !tfMemModalBody) return;
+    const isLikelySelf = Number(userId) === Number(state.user?.id);
+    if (tfMemModalBadge) tfMemModalBadge.textContent = fallbackRole || "Team Member";
+    if (tfMemModalTitle) tfMemModalTitle.textContent = fallbackName || "Team Member";
+    if (tfMemModalSub) tfMemModalSub.textContent = listing?.project ? `Squad: ${listing.project}` : "Loading teammate details...";
+    if (tfMemPrivacyBtn) tfMemPrivacyBtn.classList.toggle("hidden", !isLikelySelf);
+    tfMemModalBody.innerHTML = `<div class="tf-mem-loading">Loading shared profile details...</div>`;
+    tfMemberModal.classList.remove("hidden");
+
+    if (!authToken) {
+      tfMemModalBody.innerHTML = `<div class="tf-mem-privacy-note">Please sign in to view teammate details.</div>`;
+      return;
+    }
+
+    const res = await apiRequest(
+      `/api/teamforge/${encodeURIComponent(listing.id)}/members/${encodeURIComponent(userId)}/profile`
+    );
+    if (!res.ok || !res.data?.profile) {
+      tfMemModalBody.innerHTML = `<div class="tf-mem-privacy-note">${escapeHtmlAttr(res.data?.error || "Could not load teammate details.")}</div>`;
+      return;
+    }
+
+    const p = res.data.profile;
+    const shared = p.shared || {};
+    const initials = getTfInitials(p.name);
+    const safeAvatar = safeHttpUrl(p.avatarUrl);
+    const joinedLabel = p.joinedAt ? formatTfDate(p.joinedAt) : "";
+    const roleMetaParts = [
+      p.isLead ? "Team Lead" : p.teamRole || "Team Member",
+      !p.isLead && p.source ? (p.source === "invite" ? "Joined via invite" : "Joined via request") : "",
+      joinedLabel && joinedLabel !== "—" ? `${p.isLead ? "Created" : "Joined"} ${joinedLabel}` : "",
+    ].filter(Boolean);
+
+    if (tfMemModalBadge) tfMemModalBadge.textContent = p.isLead ? "Team Lead" : p.teamRole || "Team Member";
+    if (tfMemModalTitle) tfMemModalTitle.textContent = `${p.name}${p.isSelf ? " (You)" : ""}`;
+    if (tfMemModalSub) tfMemModalSub.textContent = roleMetaParts.join(" • ");
+    if (tfMemPrivacyBtn) tfMemPrivacyBtn.classList.toggle("hidden", !p.isSelf);
+
+    const links = p.links || {};
+    const linkItems = [
+      { label: "GitHub", url: safeHttpUrl(links.github) },
+      { label: "LinkedIn", url: safeHttpUrl(links.linkedin) },
+      { label: "X (Twitter)", url: safeHttpUrl(links.xUrl) },
+      { label: "Portfolio", url: safeHttpUrl(links.portfolio) },
+    ].filter((x) => x.url);
+
+    const platforms = Array.isArray(p.codingPlatforms) ? p.codingPlatforms : [];
+    const skills = Array.isArray(p.skills) ? p.skills.filter(Boolean) : [];
+    const hasContact = Boolean(p.email || p.contact);
+    const hasBioBlock = Boolean(shared.bio && (p.sub || p.track || p.bio || skills.length));
+    const hasLinksBlock = Boolean(shared.links && (linkItems.length || platforms.length));
+    const hiddenLabels = [
+      !shared.bio ? "bio & skills" : "",
+      !shared.links ? "links" : "",
+      !shared.email ? "email" : "",
+      !shared.contact ? "direct contact" : "",
+    ].filter(Boolean);
+
+    tfMemModalBody.innerHTML = `
+      ${
+        p.isSelf
+          ? `<div class="tf-mem-preview-banner">Preview of what other members of <strong>${escapeHtmlAttr(listing.project || "this team")}</strong> currently see when they click your card.</div>`
+          : ""
+      }
+      <div class="tf-mem-hero">
+        <div class="tf-mem-avatar${p.isLead ? " lead" : ""}">
+          ${safeAvatar ? `<img src="${escapeHtmlAttr(safeAvatar)}" alt="" />` : escapeHtmlAttr(initials)}
+        </div>
+        <div class="tf-mem-meta">
+          <strong>${escapeHtmlAttr(p.name)}${p.isSelf ? " (You)" : ""}</strong>
+          ${p.sub ? `<span>${escapeHtmlAttr(p.sub)}</span>` : ""}
+          ${p.track ? `<span class="tf-mem-track">Track: ${escapeHtmlAttr(p.track)}</span>` : ""}
+          ${!p.sub && !p.track ? `<span>${escapeHtmlAttr(p.isLead ? "Team Lead" : p.teamRole || "Team Member")}</span>` : ""}
+        </div>
+      </div>
+
+      <div class="tf-mem-section">
+        <div class="tf-team-section-title">Contact Details</div>
+        ${
+          hasContact
+            ? `<div class="tf-mem-contact-list">
+                ${
+                  p.email
+                    ? `<div class="tf-mem-contact-item">
+                        <div>
+                          <span>Email</span>
+                          <a href="mailto:${escapeHtmlAttr(p.email)}">${escapeHtmlAttr(p.email)}</a>
+                        </div>
+                        <button type="button" class="tf-mem-copy-btn" data-copy-val="${escapeHtmlAttr(p.email)}">Copy</button>
+                      </div>`
+                    : ""
+                }
+                ${
+                  p.contact
+                    ? `<div class="tf-mem-contact-item">
+                        <div>
+                          <span>Direct Contact</span>
+                          <strong>${escapeHtmlAttr(p.contact)}</strong>
+                        </div>
+                        <button type="button" class="tf-mem-copy-btn" data-copy-val="${escapeHtmlAttr(p.contact)}">Copy</button>
+                      </div>`
+                    : ""
+                }
+              </div>`
+            : `<div class="tf-mem-privacy-note">${
+                !shared.email && !shared.contact
+                  ? `${p.isSelf ? "You have chosen not to share" : "This teammate hasn't shared"} email or direct contact details with teammates.`
+                  : "No contact details added yet."
+              }</div>`
+        }
+      </div>
+
+      ${
+        hasBioBlock
+          ? `<div class="tf-mem-section">
+              <div class="tf-team-section-title">About &amp; Skills</div>
+              ${p.bio ? `<p class="tf-mem-bio">${escapeHtmlAttr(p.bio)}</p>` : ""}
+              ${
+                skills.length
+                  ? `<div class="hack-tags">${skills.map((s) => `<span>${escapeHtmlAttr(s)}</span>`).join("")}</div>`
+                  : ""
+              }
+            </div>`
+          : !shared.bio
+            ? `<div class="tf-mem-privacy-note">${p.isSelf ? "You hid" : "This teammate hid"} their bio, college details, and skills from teammates.</div>`
+            : ""
+      }
+
+      ${
+        hasLinksBlock
+          ? `<div class="tf-mem-section">
+              <div class="tf-team-section-title">Links &amp; Profiles</div>
+              ${
+                linkItems.length
+                  ? `<div class="tf-mem-links">${linkItems
+                      .map(
+                        (l) =>
+                          `<a href="${escapeHtmlAttr(l.url)}" target="_blank" rel="noopener noreferrer" class="btn-opp-sec">${escapeHtmlAttr(l.label)} &#8599;</a>`
+                      )
+                      .join("")}</div>`
+                  : ""
+              }
+              ${
+                platforms.length
+                  ? `<div class="tf-mem-platforms">${platforms
+                      .map((pl) => {
+                        const plUrl = safeHttpUrl(pl.url);
+                        return plUrl
+                          ? `<a href="${escapeHtmlAttr(plUrl)}" target="_blank" rel="noopener noreferrer" class="tf-mem-plat-chip"><strong>${escapeHtmlAttr(pl.name || "Platform")}</strong><span>${escapeHtmlAttr(pl.handle || "Profile")} &#8599;</span></a>`
+                          : `<div class="tf-mem-plat-chip"><strong>${escapeHtmlAttr(pl.name || "Platform")}</strong><span>${escapeHtmlAttr(pl.handle || "Active")}</span></div>`;
+                      })
+                      .join("")}</div>`
+                  : ""
+              }
+            </div>`
+          : ""
+      }
+
+      ${
+        hiddenLabels.length && p.isSelf
+          ? `<div class="tf-mem-privacy-note">Currently hidden from teammates: ${escapeHtmlAttr(hiddenLabels.join(", "))}.</div>`
+          : !hasBioBlock && !hasLinksBlock && !hasContact && !p.isSelf
+            ? `<div class="tf-mem-privacy-note">This teammate currently only shares their basic name and team role.</div>`
+            : ""
+      }
+    `;
+
+    tfMemModalBody.querySelectorAll(".tf-mem-copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const val = btn.getAttribute("data-copy-val") || "";
+        if (!val) return;
+        try {
+          await navigator.clipboard.writeText(val);
+          btn.textContent = "Copied ✓";
+          setTimeout(() => {
+            btn.textContent = "Copy";
+          }, 1500);
+        } catch (_) {
+          showToast("Could not copy automatically.");
+        }
+      });
+    });
+  }
 
   function isTfJoined(item) {
     if (!item || item.isMine) return false;
@@ -6268,6 +6639,14 @@
     if (tfJoinName) tfJoinName.value = state.user?.name || userProfile?.name || "Developer";
     if (tfJoinRole) tfJoinRole.value = item.neededRoles[0] || "";
     if (tfJoinNote) tfJoinNote.value = "";
+    populateShareControls(
+      tfJoinShareBio,
+      tfJoinShareLinks,
+      tfJoinShareEmail,
+      tfJoinShareContact,
+      tfJoinContactWrap,
+      tfJoinContactHandle
+    );
     tfJoinModal.classList.remove("hidden");
   }
 
@@ -6463,6 +6842,10 @@
       btn.addEventListener("click", async () => {
         if (!myInvite) return;
         const decision = btn.getAttribute("data-decision");
+        if (decision === "accept") {
+          openTfAcceptInviteModal(myInvite);
+          return;
+        }
         btn.disabled = true;
         const res = await apiRequest(`/api/teamforge/invites/${encodeURIComponent(myInvite.id)}/respond`, {
           method: "POST",
@@ -6746,23 +7129,28 @@
       </div>
 
       <div class="tf-team-section">
-        <div class="tf-team-section-title">Team Members (${totalRosterCount})</div>
+        <div class="tf-team-section-title">Team Members (${totalRosterCount}) <span class="tf-team-click-hint">&bull; Click member for details</span></div>
         <div class="tf-team-members-list">
-          <div class="tf-team-member-row">
+          <div class="tf-team-member-row${item.leadUserId ? " clickable" : ""}"${
+            item.leadUserId
+              ? ` role="button" tabindex="0" data-member-user-id="${item.leadUserId}" data-member-name="${escapeHtmlAttr(item.lead)}" data-member-role="Team Lead"`
+              : ""
+          }>
             <span class="tf-team-member-avatar lead">${escapeHtmlAttr(getTfInitials(item.lead))}</span>
             <div class="tf-team-member-meta">
               <strong>${escapeHtmlAttr(item.lead)}${item.isMine ? " (You)" : ""}</strong>
               <span>Team Lead${item.leadSub ? ` • ${escapeHtmlAttr(item.leadSub)}` : ""}</span>
             </div>
             <span class="tf-team-member-tag lead">Lead</span>
+            ${item.leadUserId ? `<span class="tf-team-member-chevron" aria-hidden="true">&rsaquo;</span>` : ""}
           </div>
           ${membersList
             .map(
               (m) => `
-                <div class="tf-team-member-row">
+                <div class="tf-team-member-row clickable" role="button" tabindex="0" data-member-user-id="${m.userId}" data-member-name="${escapeHtmlAttr(m.name)}" data-member-role="${escapeHtmlAttr(m.role || "Team Member")}">
                   <span class="tf-team-member-avatar">${escapeHtmlAttr(getTfInitials(m.name))}</span>
                   <div class="tf-team-member-meta">
-                    <strong>${escapeHtmlAttr(m.name)}</strong>
+                    <strong>${escapeHtmlAttr(m.name)}${Number(m.userId) === Number(state.user?.id) ? " (You)" : ""}</strong>
                     <span>${escapeHtmlAttr(m.role)}${m.collegeSub ? ` • ${escapeHtmlAttr(m.collegeSub)}` : ""}${m.joinedAt ? ` • Joined ${escapeHtmlAttr(formatTfDate(m.joinedAt))}` : ""}</span>
                   </div>
                   <div class="tf-req-actions">
@@ -6772,6 +7160,7 @@
                         ? `<button type="button" class="tf-req-btn reject tf-team-remove-btn" data-member-id="${m.userId}" data-member-name="${escapeHtmlAttr(m.name)}">Remove</button>`
                         : ""
                     }
+                    <span class="tf-team-member-chevron" aria-hidden="true">&rsaquo;</span>
                   </div>
                 </div>
               `
@@ -6779,13 +7168,18 @@
             .join("")}
           ${
             showFallbackSelf
-              ? `<div class="tf-team-member-row">
+              ? `<div class="tf-team-member-row${state.user?.id ? " clickable" : ""}"${
+                  state.user?.id
+                    ? ` role="button" tabindex="0" data-member-user-id="${state.user.id}" data-member-name="${escapeHtmlAttr(userProfile?.name || state.user?.name || "You")}" data-member-role="${escapeHtmlAttr(item.myRole || myInvite?.roleOffered || "Team Member")}"`
+                    : ""
+                }>
                    <span class="tf-team-member-avatar">${escapeHtmlAttr(getTfInitials(userProfile?.name || state.user?.name || "You"))}</span>
                    <div class="tf-team-member-meta">
                      <strong>${escapeHtmlAttr(userProfile?.name || state.user?.name || "You")} (You)</strong>
                      <span>${escapeHtmlAttr(item.myRole || myInvite?.roleOffered || "Team Member")}${joinedDateStr !== "—" ? ` • Joined ${escapeHtmlAttr(joinedDateStr)}` : ""}</span>
                    </div>
                    <span class="tf-team-member-tag">Joined</span>
+                   ${state.user?.id ? `<span class="tf-team-member-chevron" aria-hidden="true">&rsaquo;</span>` : ""}
                  </div>`
               : ""
           }
@@ -6802,8 +7196,29 @@
       </div>
     `;
 
+    card.querySelectorAll(".tf-team-member-row.clickable").forEach((row) => {
+      const openDetails = () => {
+        const uid = Number(row.getAttribute("data-member-user-id"));
+        if (!uid) return;
+        const mName = row.getAttribute("data-member-name") || "Team Member";
+        const mRole = row.getAttribute("data-member-role") || "Team Member";
+        openTfMemberModal(item, uid, mName, mRole);
+      };
+      row.addEventListener("click", (e) => {
+        if (e.target.closest(".tf-team-remove-btn")) return;
+        openDetails();
+      });
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openDetails();
+        }
+      });
+    });
+
     card.querySelectorAll(".tf-team-remove-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
         const memberId = btn.getAttribute("data-member-id");
         const memberName = btn.getAttribute("data-member-name") || "this teammate";
         if (!confirm(`Remove ${memberName} from ${item.project}?`)) return;
@@ -7160,6 +7575,10 @@
           card.querySelectorAll(".tf-inv-resp-btn").forEach((btn) => {
             btn.addEventListener("click", async () => {
               const decision = btn.getAttribute("data-decision");
+              if (decision === "accept") {
+                openTfAcceptInviteModal(inv);
+                return;
+              }
               btn.disabled = true;
               const res = await apiRequest(`/api/teamforge/invites/${encodeURIComponent(inv.id)}/respond`, {
                 method: "POST",
@@ -7591,6 +8010,13 @@
       };
 
       let joinedDirectly = false;
+      await persistTeamSharingSettings({
+        bio: tfJoinShareBio?.checked,
+        links: tfJoinShareLinks?.checked,
+        email: tfJoinShareEmail?.checked,
+        contact: tfJoinShareContact?.checked,
+        handle: tfJoinContactHandle?.value,
+      });
       if (authToken) {
         const res = await apiRequest(`/api/teamforge/${encodeURIComponent(joinId)}/apply`, {
           method: "POST",
@@ -8351,10 +8777,20 @@
 
   const setTfRecOptIn = document.getElementById("set-tf-rec-optin");
   const setTfShowEmail = document.getElementById("set-tf-show-email");
+  const setTeamShareBio = document.getElementById("set-team-share-bio");
+  const setTeamShareLinks = document.getElementById("set-team-share-links");
+  const setTeamShareEmail = document.getElementById("set-team-share-email");
+  const setTeamShareContact = document.getElementById("set-team-share-contact");
+  const setTeamContactHandle = document.getElementById("set-team-contact-handle");
   const profRecStatusPill = document.getElementById("prof-rec-status-pill");
   const profTfRecOptIn = document.getElementById("prof-tf-rec-optin");
   const profTfShowEmail = document.getElementById("prof-tf-show-email");
   const profTfPrefRoles = document.getElementById("prof-tf-pref-roles");
+  const profTeamShareBio = document.getElementById("prof-team-share-bio");
+  const profTeamShareLinks = document.getElementById("prof-team-share-links");
+  const profTeamShareEmail = document.getElementById("prof-team-share-email");
+  const profTeamShareContact = document.getElementById("prof-team-share-contact");
+  const profTeamContactHandle = document.getElementById("prof-team-contact-handle");
 
   function syncSettingsPanel() {
     if (setDarkToggle) setDarkToggle.checked = document.body.classList.contains("dark-mode");
@@ -8365,6 +8801,11 @@
     if (setPublicProfile) setPublicProfile.checked = appSettings.publicProfile !== false;
     if (setTfRecOptIn) setTfRecOptIn.checked = Boolean(appSettings.teamforgeRecommendOptIn);
     if (setTfShowEmail) setTfShowEmail.checked = Boolean(appSettings.teamforgeShowEmailOnRecommend);
+    if (setTeamShareBio) setTeamShareBio.checked = appSettings.teamShareBio !== false;
+    if (setTeamShareLinks) setTeamShareLinks.checked = appSettings.teamShareLinks !== false;
+    if (setTeamShareEmail) setTeamShareEmail.checked = Boolean(appSettings.teamShareEmail);
+    if (setTeamShareContact) setTeamShareContact.checked = Boolean(appSettings.teamShareContact);
+    if (setTeamContactHandle) setTeamContactHandle.value = appSettings.teamContactHandle || "";
   }
 
   if (setDarkToggle) {
@@ -8385,6 +8826,11 @@
         publicProfile: Boolean(setPublicProfile?.checked),
         teamforgeRecommendOptIn: Boolean(setTfRecOptIn?.checked),
         teamforgeShowEmailOnRecommend: Boolean(setTfShowEmail?.checked),
+        teamShareBio: Boolean(setTeamShareBio?.checked),
+        teamShareLinks: Boolean(setTeamShareLinks?.checked),
+        teamShareEmail: Boolean(setTeamShareEmail?.checked),
+        teamShareContact: Boolean(setTeamShareContact?.checked),
+        teamContactHandle: setTeamContactHandle?.value.trim() || "",
       };
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
@@ -8593,6 +9039,11 @@
     if (profTfRecOptIn) profTfRecOptIn.checked = Boolean(appSettings.teamforgeRecommendOptIn);
     if (profTfShowEmail) profTfShowEmail.checked = Boolean(appSettings.teamforgeShowEmailOnRecommend);
     if (profTfPrefRoles) profTfPrefRoles.value = appSettings.teamforgePreferredRoles || "";
+    if (profTeamShareBio) profTeamShareBio.checked = appSettings.teamShareBio !== false;
+    if (profTeamShareLinks) profTeamShareLinks.checked = appSettings.teamShareLinks !== false;
+    if (profTeamShareEmail) profTeamShareEmail.checked = Boolean(appSettings.teamShareEmail);
+    if (profTeamShareContact) profTeamShareContact.checked = Boolean(appSettings.teamShareContact);
+    if (profTeamContactHandle) profTeamContactHandle.value = appSettings.teamContactHandle || "";
     if (profRecStatusPill) {
       const isOptedIn = Boolean(appSettings.teamforgeRecommendOptIn) && appSettings.publicProfile !== false;
       profRecStatusPill.classList.toggle("on", isOptedIn);
@@ -8675,6 +9126,11 @@
       appSettings.teamforgeRecommendOptIn = Boolean(profTfRecOptIn?.checked);
       appSettings.teamforgeShowEmailOnRecommend = Boolean(profTfShowEmail?.checked);
       appSettings.teamforgePreferredRoles = profTfPrefRoles?.value.trim() || "";
+      appSettings.teamShareBio = Boolean(profTeamShareBio?.checked);
+      appSettings.teamShareLinks = Boolean(profTeamShareLinks?.checked);
+      appSettings.teamShareEmail = Boolean(profTeamShareEmail?.checked);
+      appSettings.teamShareContact = Boolean(profTeamShareContact?.checked);
+      appSettings.teamContactHandle = profTeamContactHandle?.value.trim() || "";
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
       } catch (_) {}
@@ -8685,6 +9141,11 @@
             teamforgeRecommendOptIn: appSettings.teamforgeRecommendOptIn,
             teamforgeShowEmailOnRecommend: appSettings.teamforgeShowEmailOnRecommend,
             teamforgePreferredRoles: appSettings.teamforgePreferredRoles,
+            teamShareBio: appSettings.teamShareBio,
+            teamShareLinks: appSettings.teamShareLinks,
+            teamShareEmail: appSettings.teamShareEmail,
+            teamShareContact: appSettings.teamShareContact,
+            teamContactHandle: appSettings.teamContactHandle,
           },
         });
       }

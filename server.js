@@ -399,6 +399,7 @@ async function serializeTeamListing(row, currentUserId) {
     hackathon: row.hackathon,
     project: row.project,
     lead: row.lead,
+    leadUserId: isMine || isMember ? (row.creator_user_id || null) : null,
     leadSub,
     currentMembers: row.current_members,
     maxMembers: row.max_members,
@@ -2059,6 +2060,11 @@ async function handleRequest(req, res) {
     try {
       const b = await readJsonBody(req);
       const merged = { ...DEFAULT_SETTINGS, ...safeParseJson(auth.row.settings_json, {}), ...b };
+      merged.teamShareBio = Boolean(merged.teamShareBio);
+      merged.teamShareLinks = Boolean(merged.teamShareLinks);
+      merged.teamShareEmail = Boolean(merged.teamShareEmail);
+      merged.teamShareContact = Boolean(merged.teamShareContact);
+      merged.teamContactHandle = String(merged.teamContactHandle || "").trim().slice(0, 200);
       await db.prepare("UPDATE users SET settings_json = ? WHERE id = ?").run(JSON.stringify(merged), auth.row.id);
       sendJson(res, 200, { ok: true, settings: merged });
     } catch (err) {
@@ -2636,6 +2642,125 @@ async function handleRequest(req, res) {
           ok: true,
           invites: await getUserTeamForgeInvites(auth.row.id),
           recommendations: await computeTeamForgeRecommendations(target, auth.row.id),
+        });
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err.message });
+      }
+      return;
+    }
+
+    // GET /api/teamforge/:id/members/:userId/profile (teammate-only, respects user sharing settings)
+    if (parts[1] === "members" && parts[3] === "profile" && req.method === "GET") {
+      try {
+        const targetUserId = Number(parts[2]);
+        if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+          return sendJson(res, 400, { ok: false, error: "Invalid member ID." });
+        }
+        const existing = await db.prepare("SELECT * FROM teamforge_listings WHERE id = ?").get(listingId);
+        if (!existing) return sendJson(res, 404, { ok: false, error: "Team listing not found." });
+
+        // Verify requester is an active member or owner of this team
+        const requesterIsOwner = existing.creator_user_id === auth.row.id;
+        let requesterAllowed = requesterIsOwner;
+        if (!requesterAllowed) {
+          const reqCheck = await db
+            .prepare(
+              `SELECT id FROM teamforge_requests
+               WHERE listing_id = ? AND applicant_user_id = ? AND COALESCE(status, 'pending') = 'accepted'`
+            )
+            .get(listingId, auth.row.id);
+          const invCheck = await db
+            .prepare(
+              `SELECT id FROM teamforge_invites
+               WHERE listing_id = ? AND invitee_user_id = ? AND status = 'accepted'`
+            )
+            .get(listingId, auth.row.id);
+          requesterAllowed = Boolean(reqCheck || invCheck);
+        }
+        if (!requesterAllowed) {
+          return sendJson(res, 403, { ok: false, error: "Only team members can view teammate details." });
+        }
+
+        // Verify target user is the owner or an active member of this team
+        const isLead = existing.creator_user_id === targetUserId;
+        let teamRole = isLead ? "Team Lead" : "";
+        let source = isLead ? "lead" : "";
+        let joinedAt = isLead ? (existing.created_at || null) : null;
+        if (!isLead) {
+          const targetInv = await db
+            .prepare(
+              `SELECT role_offered, created_at FROM teamforge_invites
+               WHERE listing_id = ? AND invitee_user_id = ? AND status = 'accepted'`
+            )
+            .get(listingId, targetUserId);
+          const targetReq = !targetInv
+            ? await db
+                .prepare(
+                  `SELECT role_applied, created_at FROM teamforge_requests
+                   WHERE listing_id = ? AND applicant_user_id = ? AND COALESCE(status, 'pending') = 'accepted'`
+                )
+                .get(listingId, targetUserId)
+            : null;
+          if (!targetInv && !targetReq) {
+            return sendJson(res, 404, { ok: false, error: "Member not found in this team." });
+          }
+          if (targetInv) {
+            teamRole = targetInv.role_offered || "Team Member";
+            source = "invite";
+            joinedAt = targetInv.created_at || null;
+          } else {
+            teamRole = targetReq.role_applied || "Team Member";
+            source = "request";
+            joinedAt = targetReq.created_at || null;
+          }
+        }
+
+        const uRow = await db.prepare("SELECT * FROM users WHERE id = ?").get(targetUserId);
+        if (!uRow) return sendJson(res, 404, { ok: false, error: "User profile not found." });
+
+        const uSettings = { ...DEFAULT_SETTINGS, ...safeParseJson(uRow.settings_json, {}) };
+        const shareBio = uSettings.teamShareBio !== false;
+        const shareLinks = uSettings.teamShareLinks !== false;
+        const shareEmail = Boolean(uSettings.teamShareEmail);
+        const shareContact = Boolean(uSettings.teamShareContact);
+        const contactHandle = String(uSettings.teamContactHandle || "").trim().slice(0, 200);
+        const effectiveContact = shareContact
+          ? contactHandle || (isLead ? String(existing.contact || "").trim() : "")
+          : "";
+
+        sendJson(res, 200, {
+          ok: true,
+          profile: {
+            userId: uRow.id,
+            name: uRow.name || "Developer",
+            avatarUrl: uRow.avatar_url || "",
+            teamRole,
+            isLead,
+            source,
+            joinedAt,
+            isSelf: uRow.id === auth.row.id,
+            shared: {
+              bio: shareBio,
+              links: shareLinks,
+              email: shareEmail,
+              contact: shareContact,
+            },
+            sub: shareBio ? String(uRow.college_sub || "") : "",
+            track: shareBio ? String(uRow.track || "") : "",
+            bio: shareBio ? String(uRow.bio || "") : "",
+            skills: shareBio ? splitTfList(uRow.skills) : [],
+            email: shareEmail ? String(uRow.email || "") : "",
+            contact: effectiveContact,
+            links: shareLinks
+              ? {
+                  github: String(uRow.github || ""),
+                  xUrl: String(uRow.x_url || ""),
+                  linkedin: String(uRow.linkedin || ""),
+                  portfolio: String(uRow.portfolio || ""),
+                }
+              : { github: "", xUrl: "", linkedin: "", portfolio: "" },
+            codingPlatforms: shareLinks ? safeParseJson(uRow.coding_platforms_json, []) : [],
+          },
         });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err.message });

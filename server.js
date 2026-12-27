@@ -2683,44 +2683,59 @@ async function handleRequest(req, res) {
         const requesterIsOwner = existing.creator_user_id === auth.row.id;
         let requesterAllowed = requesterIsOwner;
         if (!requesterAllowed) {
-          const reqCheck = await db
-            .prepare(
-              `SELECT id FROM teamforge_requests
-               WHERE listing_id = ? AND applicant_user_id = ? AND COALESCE(status, 'pending') = 'accepted'`
-            )
-            .get(listingId, auth.row.id);
-          const invCheck = await db
-            .prepare(
-              `SELECT id FROM teamforge_invites
-               WHERE listing_id = ? AND invitee_user_id = ? AND status = 'accepted'`
-            )
-            .get(listingId, auth.row.id);
+          const [reqCheck, invCheck] = await Promise.all([
+            db
+              .prepare(
+                `SELECT id FROM teamforge_requests
+                 WHERE listing_id = ? AND applicant_user_id = ? AND COALESCE(status, 'pending') = 'accepted'`
+              )
+              .get(listingId, auth.row.id),
+            db
+              .prepare(
+                `SELECT id FROM teamforge_invites
+                 WHERE listing_id = ? AND invitee_user_id = ? AND status = 'accepted'`
+              )
+              .get(listingId, auth.row.id),
+          ]);
           requesterAllowed = Boolean(reqCheck || invCheck);
         }
         if (!requesterAllowed) {
           return sendJson(res, 403, { ok: false, error: "Only team members can view teammate details." });
         }
 
-        // Verify target user is the owner or an active member of this team
+        // Verify target user is the owner or an active member, and fetch profile in parallel
         const isLead = existing.creator_user_id === targetUserId;
+        const userQuery =
+          targetUserId === auth.row.id
+            ? Promise.resolve(auth.row)
+            : db
+                .prepare(
+                  `SELECT id, name, email, avatar_url, college_sub, track, bio, skills,
+                          github, x_url, linkedin, portfolio, coding_platforms_json, settings_json
+                   FROM users WHERE id = ?`
+                )
+                .get(targetUserId);
+
         let teamRole = isLead ? "Team Lead" : "";
         let source = isLead ? "lead" : "";
         let joinedAt = isLead ? (existing.created_at || null) : null;
+        let uRow = null;
         if (!isLead) {
-          const targetInv = await db
-            .prepare(
-              `SELECT role_offered, created_at FROM teamforge_invites
-               WHERE listing_id = ? AND invitee_user_id = ? AND status = 'accepted'`
-            )
-            .get(listingId, targetUserId);
-          const targetReq = !targetInv
-            ? await db
-                .prepare(
-                  `SELECT role_applied, created_at FROM teamforge_requests
-                   WHERE listing_id = ? AND applicant_user_id = ? AND COALESCE(status, 'pending') = 'accepted'`
-                )
-                .get(listingId, targetUserId)
-            : null;
+          const [targetInv, targetReq, fetchedUser] = await Promise.all([
+            db
+              .prepare(
+                `SELECT role_offered, created_at FROM teamforge_invites
+                 WHERE listing_id = ? AND invitee_user_id = ? AND status = 'accepted'`
+              )
+              .get(listingId, targetUserId),
+            db
+              .prepare(
+                `SELECT role_applied, created_at FROM teamforge_requests
+                 WHERE listing_id = ? AND applicant_user_id = ? AND COALESCE(status, 'pending') = 'accepted'`
+              )
+              .get(listingId, targetUserId),
+            userQuery,
+          ]);
           if (!targetInv && !targetReq) {
             return sendJson(res, 404, { ok: false, error: "Member not found in this team." });
           }
@@ -2733,9 +2748,10 @@ async function handleRequest(req, res) {
             source = "request";
             joinedAt = targetReq.created_at || null;
           }
+          uRow = fetchedUser;
+        } else {
+          uRow = await userQuery;
         }
-
-        const uRow = await db.prepare("SELECT * FROM users WHERE id = ?").get(targetUserId);
         if (!uRow) return sendJson(res, 404, { ok: false, error: "User profile not found." });
 
         const uSettings = { ...DEFAULT_SETTINGS, ...safeParseJson(uRow.settings_json, {}) };

@@ -6074,6 +6074,7 @@
   const tfJoinCancel = document.getElementById("tf-join-cancel");
   const tfJoinForm = document.getElementById("tf-join-form");
   const tfJoinName = document.getElementById("tf-join-name");
+  const tfJoinRolePicker = document.getElementById("tf-join-role-picker");
   const tfJoinRole = document.getElementById("tf-join-role");
   const tfJoinNote = document.getElementById("tf-join-note");
   const tfJoinShareBio = document.getElementById("tf-join-share-bio");
@@ -6181,9 +6182,19 @@
       if (e.target === tfAcceptInvModal) closeTfAcceptInviteModal();
     });
   }
+  function openProfileSharingSection() {
+    navigateTo("profile");
+    if (typeof setProfileEditMode === "function") setProfileEditMode(false);
+    const target = document.getElementById("prof-sharing-card");
+    if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+  }
+
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && tfAcceptInvModal && !tfAcceptInvModal.classList.contains("hidden")) {
+    if (e.key !== "Escape") return;
+    if (tfAcceptInvModal && !tfAcceptInvModal.classList.contains("hidden")) {
       closeTfAcceptInviteModal();
+    } else if (tfMemberModal && !tfMemberModal.classList.contains("hidden")) {
+      closeTfMemberModal();
     }
   });
   if (tfAcceptInvForm) {
@@ -6304,19 +6315,9 @@
   if (tfMemPrivacyBtn) {
     tfMemPrivacyBtn.addEventListener("click", () => {
       closeTfMemberModal();
-      navigateTo("profile");
-      if (typeof setProfileEditMode === "function") setProfileEditMode(false);
-      const target = document.getElementById("prof-sharing-card");
-      if (target) {
-        setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
-      }
+      openProfileSharingSection();
     });
   }
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && tfMemberModal && !tfMemberModal.classList.contains("hidden")) {
-      closeTfMemberModal();
-    }
-  });
 
   async function openTfMemberModal(listing, userId, fallbackName, fallbackRole) {
     if (!tfMemberModal || !tfMemModalBody) return;
@@ -6511,12 +6512,15 @@
     );
   }
 
+  function formatLocalIsoDate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
   function getTodayIsoDate() {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, "0");
-    const d = String(now.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
+    return formatLocalIsoDate(new Date());
   }
 
   function parseTfDeadlineDate(raw) {
@@ -6536,11 +6540,7 @@
     const str = String(raw || "").trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
     const d = parseTfDeadlineDate(str);
-    if (!d) return "";
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
+    return d ? formatLocalIsoDate(d) : "";
   }
 
   function formatTfDeadline(raw) {
@@ -6837,9 +6837,59 @@
     tfState.activeJoinId = item.id;
     if (tfJoinBadge) tfJoinBadge.textContent = item.hackathon;
     if (tfJoinTitle) tfJoinTitle.textContent = `Join ${item.project}`;
-    if (tfJoinSub) tfJoinSub.textContent = `Team Lead: ${item.lead} • Looking for: ${item.neededRoles.join(", ")}`;
+    const neededRoles = Array.isArray(item.neededRoles)
+      ? item.neededRoles.map((r) => String(r || "").trim()).filter(Boolean)
+      : [];
+    if (tfJoinSub) {
+      tfJoinSub.textContent = neededRoles.length
+        ? `Team Lead: ${item.lead} • Looking for: ${neededRoles.join(", ")}`
+        : `Team Lead: ${item.lead}`;
+    }
     if (tfJoinName) tfJoinName.value = state.user?.name || userProfile?.name || "Developer";
-    if (tfJoinRole) tfJoinRole.value = item.neededRoles[0] || "";
+    if (tfJoinRolePicker) {
+      tfJoinRolePicker.innerHTML = "";
+      if (neededRoles.length > 0) {
+        tfJoinRolePicker.classList.remove("hidden");
+        if (tfJoinRole) {
+          tfJoinRole.classList.add("hidden");
+          tfJoinRole.removeAttribute("required");
+          tfJoinRole.value = neededRoles[0];
+        }
+        const syncSelectedJoinRoles = () => {
+          const picked = [];
+          tfJoinRolePicker.querySelectorAll(".tf-pick-chip.active").forEach((c) => {
+            const val = c.getAttribute("data-role");
+            if (val) picked.push(val);
+          });
+          if (tfJoinRole) tfJoinRole.value = picked.join(", ");
+        };
+        neededRoles.forEach((role, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `tf-pick-chip${idx === 0 ? " active" : ""}`;
+          btn.setAttribute("aria-pressed", String(idx === 0));
+          btn.setAttribute("data-role", role);
+          btn.textContent = role;
+          btn.addEventListener("click", () => {
+            const nextActive = !btn.classList.contains("active");
+            btn.classList.toggle("active", nextActive);
+            btn.setAttribute("aria-pressed", String(nextActive));
+            syncSelectedJoinRoles();
+          });
+          tfJoinRolePicker.appendChild(btn);
+        });
+        syncSelectedJoinRoles();
+      } else {
+        tfJoinRolePicker.classList.add("hidden");
+        if (tfJoinRole) {
+          tfJoinRole.classList.remove("hidden");
+          tfJoinRole.setAttribute("required", "required");
+          tfJoinRole.value = "";
+        }
+      }
+    } else if (tfJoinRole) {
+      tfJoinRole.value = neededRoles[0] || "";
+    }
     if (tfJoinNote) tfJoinNote.value = "";
     populateShareControls(
       tfJoinShareBio,
@@ -7738,14 +7788,7 @@
           </div>
         `;
         const sBtn = document.getElementById("tf-inv-open-settings");
-        if (sBtn) {
-          sBtn.addEventListener("click", () => {
-            navigateTo("profile");
-            if (typeof setProfileEditMode === "function") setProfileEditMode(false);
-            const target = document.getElementById("prof-sharing-card");
-            if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
-          });
-        }
+        if (sBtn) sBtn.addEventListener("click", openProfileSharingSection);
       } else {
         received.forEach((inv) => {
           const card = document.createElement("article");
@@ -8078,10 +8121,7 @@
     syncSettingsPanel();
     renderProfilePanel();
     if (openProfile) {
-      navigateTo("profile");
-      setProfileEditMode(false);
-      const target = document.getElementById("prof-sharing-card");
-      if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+      openProfileSharingSection();
       showToast("Recommendations enabled! Review your sharing & preferred roles below.");
     } else if (enable) {
       showToast("You're now discoverable for TeamForge recommendations ✓");
@@ -8259,9 +8299,14 @@
       e.preventDefault();
       if (!tfState.activeJoinId) return;
       const joinId = tfState.activeJoinId;
+      const selectedRole = tfJoinRole?.value.trim() || "";
+      if (!selectedRole) {
+        showToast("Please select at least one role you're applying for.");
+        return;
+      }
       const applicantPayload = {
         name: tfJoinName?.value.trim() || userProfile?.name || state.user?.name || "Developer",
-        role: tfJoinRole?.value.trim() || "Full Stack Developer",
+        role: selectedRole,
         note: tfJoinNote?.value.trim() || "",
       };
 
@@ -9053,12 +9098,7 @@
   }
 
   if (setOpenProfileSharingBtn) {
-    setOpenProfileSharingBtn.addEventListener("click", () => {
-      navigateTo("profile");
-      if (typeof setProfileEditMode === "function") setProfileEditMode(false);
-      const target = document.getElementById("prof-sharing-card");
-      if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
-    });
+    setOpenProfileSharingBtn.addEventListener("click", openProfileSharingSection);
   }
 
   if (setDarkToggle) {

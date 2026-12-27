@@ -3159,8 +3159,9 @@
                     <input type="text" id="tf-join-name" required />
                   </div>
                   <div class="tf-field">
-                    <label for="tf-join-role">Role You're Applying For *</label>
-                    <input type="text" id="tf-join-role" placeholder="e.g. Frontend Dev / ML Engineer" required />
+                    <label for="tf-join-role">Role(s) You're Applying For *</label>
+                    <div class="tf-role-picker" id="tf-join-role-picker" role="group" aria-label="Roles you are applying for"></div>
+                    <input type="text" id="tf-join-role" class="hidden" placeholder="e.g. Frontend Dev / ML Engineer" />
                   </div>
                   <div class="tf-field">
                     <label for="tf-join-note">Your Skills / Portfolio Link *</label>

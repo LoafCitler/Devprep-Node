@@ -8622,6 +8622,40 @@ body.dark-mode .tf-req-btn.accept {
   border-color: #09090b;
 }
 
+.opp-card-rich .hack-tags span.tf-team-muted-chip {
+  background: #f8fafc;
+  color: #64748b;
+  border: 1px dashed #cbd5e1;
+  font-weight: 500;
+}
+
+.tf-card-details {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0 4px;
+  border-top: 1px solid #eef2f6;
+}
+
+.tf-detail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tf-detail-group + .tf-detail-group {
+  padding-top: 11px;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.tf-detail-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+}
+
 .opp-specs-grid {
   padding: 12px 14px;
   border-radius: 12px;
@@ -8661,6 +8695,21 @@ body.dark-mode .opp-card-rich .hack-tags span.tf-role-chip {
   background: #ffffff;
   color: #09090b;
   border-color: #ffffff;
+}
+
+body.dark-mode .opp-card-rich .hack-tags span.tf-team-muted-chip {
+  background: #18181b;
+  color: #a1a1aa;
+  border-color: #27272a;
+}
+
+body.dark-mode .tf-card-details,
+body.dark-mode .tf-detail-group + .tf-detail-group {
+  border-top-color: #27272a;
+}
+
+body.dark-mode .tf-detail-label {
+  color: #a1a1aa;
 }
 
 .tf-empty-card {

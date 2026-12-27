@@ -6283,6 +6283,9 @@
       ? item.requests.filter((r) => (r.status || "pending") !== "accepted")
       : [];
     const membersList = Array.isArray(item.members) ? item.members : [];
+    const neededRoles = Array.isArray(item.neededRoles) ? item.neededRoles.filter(Boolean) : [];
+    const skills = Array.isArray(item.skills) ? item.skills.filter(Boolean) : [];
+    const applicants = Number(item.applicants || 0);
     const card = document.createElement("article");
     card.className = "opp-card-rich";
     card.innerHTML = `
@@ -6301,9 +6304,27 @@
       <h3>${item.project}</h3>
       <div class="opp-org-name">Team Lead: ${item.lead} &bull; ${item.mode} &bull; ${spotsLeft > 0 ? `Needs ${spotsLeft} more` : "Team Full"}${item.updatedAt ? ` &bull; Edited ${item.updatedAt}` : ""}</div>
       <p class="opp-card-desc">${item.description}</p>
-      <div class="hack-tags">
-        ${item.neededRoles.map((r) => `<span class="tf-role-chip">Need: ${r}</span>`).join("")}
-        ${item.skills.map((s) => `<span>${s}</span>`).join("")}
+      <div class="tf-card-details">
+        <div class="tf-detail-group">
+          <span class="tf-detail-label">Requirements</span>
+          <div class="hack-tags">
+            ${
+              neededRoles.length
+                ? neededRoles.map((r) => `<span class="tf-role-chip">${escapeHtmlAttr(r)}</span>`).join("")
+                : `<span class="tf-team-muted-chip">Open to all roles</span>`
+            }
+          </div>
+        </div>
+        <div class="tf-detail-group">
+          <span class="tf-detail-label">Tech Stack Used</span>
+          <div class="hack-tags">
+            ${
+              skills.length
+                ? skills.map((s) => `<span>${escapeHtmlAttr(s)}</span>`).join("")
+                : `<span class="tf-team-muted-chip">Not specified</span>`
+            }
+          </div>
+        </div>
       </div>
       <div class="opp-specs-grid">
         <div class="opp-spec-item">
@@ -6311,8 +6332,8 @@
           <strong>${escapeHtmlAttr(item.deadline || "Open")}</strong>
         </div>
         <div class="opp-spec-item">
-          <span>Contact</span>
-          <strong>${escapeHtmlAttr(item.contact || "Direct Apply")} &bull; ${item.applicants || 0} req</strong>
+          <span>Requests</span>
+          <strong>${applicants} ${applicants === 1 ? "request" : "requests"}</strong>
         </div>
       </div>
       ${

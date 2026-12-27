@@ -407,7 +407,7 @@ async function serializeTeamListing(row, currentUserId) {
     neededRoles: safeParseJson(row.needed_roles_json, []),
     skills: safeParseJson(row.skills_json, []),
     description: row.description,
-    contact: row.contact || "",
+    contact: isMine || isMember ? row.contact || "" : "",
     applicants: row.applicants || 0,
     createdAt: row.created_at || null,
     updatedAt: row.updated_at || undefined,

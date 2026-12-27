@@ -3169,7 +3169,7 @@
                   <div class="tf-share-inline-box">
                     <div class="tf-share-inline-head">
                       <strong>What teammates can see if you join</strong>
-                      <span>Updates your TeamForge sharing preferences (changeable anytime in Settings)</span>
+                      <span>Updates your TeamForge sharing preferences (changeable anytime in Profile)</span>
                     </div>
                     <div class="tf-share-check-grid">
                       <label class="tf-share-check-item">
@@ -3461,7 +3461,7 @@
                 </div>
 
                 <div class="dash-widget settings-card">
-                  <h3>Alerts &amp; Privacy</h3>
+                  <h3>Alerts &amp; Security</h3>
                   <div class="set-row">
                     <div>
                       <strong>Hackathon Deadline Reminders</strong>
@@ -3484,81 +3484,10 @@
                   </div>
                   <div class="set-row">
                     <div>
-                      <strong>Public TeamForge Profile</strong>
-                      <span>Allow campus peers to discover your skills on TeamForge</span>
+                      <strong>Profile &amp; Teammate Sharing</strong>
+                      <span>Manage your public profile, TeamForge recommendations, and what teammates see</span>
                     </div>
-                    <label class="set-switch">
-                      <input type="checkbox" id="set-public-profile" checked />
-                      <span class="set-slider"></span>
-                    </label>
-                  </div>
-                  <div class="set-row">
-                    <div>
-                      <strong>Recommend Me for TeamForge Teams</strong>
-                      <span>Opt in so hackathon leads can discover you by matching skills &amp; send invites (off by default)</span>
-                    </div>
-                    <label class="set-switch">
-                      <input type="checkbox" id="set-tf-rec-optin" />
-                      <span class="set-slider"></span>
-                    </label>
-                  </div>
-                  <div class="set-row">
-                    <div>
-                      <strong>Show Email on Recommendations</strong>
-                      <span>When opted in, let team leads see your email alongside your GitHub/LinkedIn/Portfolio links</span>
-                    </div>
-                    <label class="set-switch">
-                      <input type="checkbox" id="set-tf-show-email" />
-                      <span class="set-slider"></span>
-                    </label>
-                  </div>
-                  <div class="tf-settings-subhead" id="set-team-sharing-section">
-                    <strong>Teammate Sharing (Your Teams)</strong>
-                    <span>Control what other members of your teams see when they click your card</span>
-                  </div>
-                  <div class="set-row">
-                    <div>
-                      <strong>Share Bio, College &amp; Skills</strong>
-                      <span>Let teammates view your branch/year, goal track, bio, and skills</span>
-                    </div>
-                    <label class="set-switch">
-                      <input type="checkbox" id="set-team-share-bio" checked />
-                      <span class="set-slider"></span>
-                    </label>
-                  </div>
-                  <div class="set-row">
-                    <div>
-                      <strong>Share Portfolio &amp; Coding Links</strong>
-                      <span>Let teammates view your GitHub, LinkedIn, X, portfolio, and coding platforms</span>
-                    </div>
-                    <label class="set-switch">
-                      <input type="checkbox" id="set-team-share-links" checked />
-                      <span class="set-slider"></span>
-                    </label>
-                  </div>
-                  <div class="set-row">
-                    <div>
-                      <strong>Share Email Address</strong>
-                      <span>Keep off to hide your account email from teammates</span>
-                    </div>
-                    <label class="set-switch">
-                      <input type="checkbox" id="set-team-share-email" />
-                      <span class="set-slider"></span>
-                    </label>
-                  </div>
-                  <div class="set-row">
-                    <div>
-                      <strong>Share Direct Contact (Discord / WhatsApp / Phone)</strong>
-                      <span>Allow teammates to see the contact handle below (or your listing contact if you're the lead)</span>
-                    </div>
-                    <label class="set-switch">
-                      <input type="checkbox" id="set-team-share-contact" />
-                      <span class="set-slider"></span>
-                    </label>
-                  </div>
-                  <div class="set-row" style="flex-direction:column;align-items:stretch;gap:6px;">
-                    <label for="set-team-contact-handle" style="font-size:12.5px;font-weight:700;">Direct Contact for Teammates (Optional)</label>
-                    <input type="text" id="set-team-contact-handle" class="lc-select" placeholder="e.g. discord: @rohan_dev or WhatsApp +91 98xxxxxx" maxlength="200" />
+                    <button type="button" class="btn-opp-sec" id="set-open-profile-sharing-btn" style="flex:0 0 auto;padding:7px 14px;">Manage in Profile &rarr;</button>
                   </div>
                   <div class="set-row" style="flex-direction:column;align-items:stretch;gap:8px;">
                     <div>
@@ -3615,6 +3544,107 @@
                   </div>
                 </div>
 
+                <div class="dash-widget prof-sharing-card" id="prof-sharing-card">
+                  <div class="prof-sharing-head">
+                    <div>
+                      <h3>Sharing &amp; Privacy Settings</h3>
+                      <p>Control who can discover your profile on TeamForge and how much information your teammates see.</p>
+                    </div>
+                  </div>
+
+                  <div class="tf-settings-subhead prof-subhead-first">
+                    <strong>Discovery &amp; Recommendations</strong>
+                    <span>Manage visibility across TeamForge listings and teammate recommendations</span>
+                  </div>
+                  <div class="set-row">
+                    <div>
+                      <strong>Public TeamForge Profile</strong>
+                      <span>Allow campus peers to discover your skills on TeamForge</span>
+                    </div>
+                    <label class="set-switch">
+                      <input type="checkbox" id="prof-public-profile" checked />
+                      <span class="set-slider"></span>
+                    </label>
+                  </div>
+                  <div class="set-row">
+                    <div>
+                      <strong>Recommend Me on TeamForge</strong>
+                      <span>Opt in so hackathon squad leads can find you based on your skills and send team invites (off by default)</span>
+                    </div>
+                    <label class="set-switch">
+                      <input type="checkbox" id="prof-tf-rec-optin" />
+                      <span class="set-slider"></span>
+                    </label>
+                  </div>
+                  <div class="set-row">
+                    <div>
+                      <strong>Show Email on Recommendations</strong>
+                      <span>When opted in, let team leads see your email alongside your GitHub/LinkedIn/Portfolio links</span>
+                    </div>
+                    <label class="set-switch">
+                      <input type="checkbox" id="prof-tf-show-email" />
+                      <span class="set-slider"></span>
+                    </label>
+                  </div>
+                  <div class="set-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+                    <label for="prof-tf-pref-roles" style="font-size:12.5px;font-weight:700;">Preferred TeamForge Roles (comma separated)</label>
+                    <input type="text" id="prof-tf-pref-roles" class="lc-select" placeholder="e.g. Frontend Dev, Backend Dev, AI / ML Engineer" />
+                  </div>
+
+                  <div class="tf-settings-subhead">
+                    <strong>Teammate Sharing (Your Teams)</strong>
+                    <span>Choose how much of your profile &amp; contact info teammates see when they click your card</span>
+                  </div>
+                  <div class="set-row">
+                    <div>
+                      <strong>Share Bio, College &amp; Skills</strong>
+                      <span>Show branch/year, goal track, bio, and skills to your squad</span>
+                    </div>
+                    <label class="set-switch">
+                      <input type="checkbox" id="prof-team-share-bio" checked />
+                      <span class="set-slider"></span>
+                    </label>
+                  </div>
+                  <div class="set-row">
+                    <div>
+                      <strong>Share Portfolio &amp; Coding Links</strong>
+                      <span>Show GitHub, LinkedIn, X, portfolio, and coding platforms</span>
+                    </div>
+                    <label class="set-switch">
+                      <input type="checkbox" id="prof-team-share-links" checked />
+                      <span class="set-slider"></span>
+                    </label>
+                  </div>
+                  <div class="set-row">
+                    <div>
+                      <strong>Share Email Address</strong>
+                      <span>Keep off to hide your account email from teammates</span>
+                    </div>
+                    <label class="set-switch">
+                      <input type="checkbox" id="prof-team-share-email" />
+                      <span class="set-slider"></span>
+                    </label>
+                  </div>
+                  <div class="set-row">
+                    <div>
+                      <strong>Share Direct Contact (Discord / WhatsApp / Phone)</strong>
+                      <span>Let teammates see the handle below (or your listing contact if you're the lead)</span>
+                    </div>
+                    <label class="set-switch">
+                      <input type="checkbox" id="prof-team-share-contact" />
+                      <span class="set-slider"></span>
+                    </label>
+                  </div>
+                  <div class="set-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+                    <label for="prof-team-contact-handle" style="font-size:12.5px;font-weight:700;">Direct Contact for Teammates (Optional)</label>
+                    <input type="text" id="prof-team-contact-handle" class="lc-select" placeholder="e.g. discord: @rohan_dev or WhatsApp +91 98xxxxxx" maxlength="200" />
+                  </div>
+
+                  <div class="set-actions-bar">
+                    <button type="button" class="btn-opp-pri" id="prof-sharing-save-btn">Save Sharing Settings &#10003;</button>
+                  </div>
+                </div>
+
                 <div class="dash-widget hidden" id="prof-edit-card">
                   <div class="tf-create-head">
                     <div>
@@ -3663,80 +3693,6 @@
                     <div class="tf-field tf-span-2">
                       <label for="prof-in-bio">Developer Bio</label>
                       <textarea id="prof-in-bio" rows="3"></textarea>
-                    </div>
-                    <div class="tf-field tf-span-2 prof-tf-optin-box">
-                      <div class="set-row" style="padding:0;border:none;">
-                        <div>
-                          <strong>Recommend Me on TeamForge</strong>
-                          <span>Opt in so hackathon squad leads can find you based on your skills and send team invites</span>
-                        </div>
-                        <label class="set-switch">
-                          <input type="checkbox" id="prof-tf-rec-optin" />
-                          <span class="set-slider"></span>
-                        </label>
-                      </div>
-                      <div class="set-row" style="padding:8px 0 0;border:none;">
-                        <div>
-                          <strong>Show Email on Recommendations</strong>
-                          <span>Keep off to share only your name, skills, college, bio, and portfolio links</span>
-                        </div>
-                        <label class="set-switch">
-                          <input type="checkbox" id="prof-tf-show-email" />
-                          <span class="set-slider"></span>
-                        </label>
-                      </div>
-                      <div class="tf-field" style="margin-top:8px;">
-                        <label for="prof-tf-pref-roles">Preferred TeamForge Roles (comma separated)</label>
-                        <input type="text" id="prof-tf-pref-roles" placeholder="e.g. Frontend Dev, Backend Dev, AI / ML Engineer" />
-                      </div>
-                      <div class="tf-settings-subhead prof-subhead">
-                        <strong>Teammate Sharing (Your Teams)</strong>
-                        <span>Choose how much of your profile &amp; contact info teammates can see</span>
-                      </div>
-                      <div class="set-row" style="padding:6px 0;border:none;">
-                        <div>
-                          <strong>Share Bio, College &amp; Skills</strong>
-                          <span>Show branch/year, goal track, bio, and skills to your squad</span>
-                        </div>
-                        <label class="set-switch">
-                          <input type="checkbox" id="prof-team-share-bio" checked />
-                          <span class="set-slider"></span>
-                        </label>
-                      </div>
-                      <div class="set-row" style="padding:6px 0;border:none;">
-                        <div>
-                          <strong>Share Portfolio &amp; Coding Links</strong>
-                          <span>Show GitHub, LinkedIn, X, portfolio, and coding platforms</span>
-                        </div>
-                        <label class="set-switch">
-                          <input type="checkbox" id="prof-team-share-links" checked />
-                          <span class="set-slider"></span>
-                        </label>
-                      </div>
-                      <div class="set-row" style="padding:6px 0;border:none;">
-                        <div>
-                          <strong>Share Email Address</strong>
-                          <span>Let teammates see your email in the member popup</span>
-                        </div>
-                        <label class="set-switch">
-                          <input type="checkbox" id="prof-team-share-email" />
-                          <span class="set-slider"></span>
-                        </label>
-                      </div>
-                      <div class="set-row" style="padding:6px 0;border:none;">
-                        <div>
-                          <strong>Share Direct Contact</strong>
-                          <span>Let teammates see your Discord, WhatsApp, or phone handle</span>
-                        </div>
-                        <label class="set-switch">
-                          <input type="checkbox" id="prof-team-share-contact" />
-                          <span class="set-slider"></span>
-                        </label>
-                      </div>
-                      <div class="tf-field" style="margin-top:6px;">
-                        <label for="prof-team-contact-handle">Direct Contact for Teammates (Optional)</label>
-                        <input type="text" id="prof-team-contact-handle" placeholder="e.g. discord: @rohan_dev or WhatsApp +91 98xxxxxx" maxlength="200" />
-                      </div>
                     </div>
                     <div class="tf-form-actions tf-span-2">
                       <button type="button" class="btn-opp-sec" id="prof-cancel-edit-btn">Cancel</button>

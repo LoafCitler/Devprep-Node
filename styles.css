@@ -3149,6 +3149,31 @@ body.dark-mode .mock-redact-line {
 
 .profile-single-wrap {
   max-width: 860px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.prof-sharing-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.prof-sharing-head h3 {
+  font-size: 16.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.prof-sharing-head p {
+  font-size: 12.5px;
+  color: #64748b;
+  margin-top: 3px;
+}
+
+.tf-settings-subhead.prof-subhead-first {
+  margin-top: 12px;
+  padding-top: 12px;
 }
 
 .prof-header-bar {
@@ -12557,6 +12582,14 @@ body.dark-mode .tf-mem-copy-btn:hover {
 
 body.dark-mode .tf-settings-subhead {
   border-top-color: #27272a;
+}
+
+body.dark-mode .prof-sharing-head h3 {
+  color: #f4f4f5;
+}
+
+body.dark-mode .prof-sharing-head p {
+  color: #a1a1aa;
 }
 
 /* Inline Teammate Sharing Box (Join Request & Accept Invite Modals) */

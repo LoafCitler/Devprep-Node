@@ -6304,10 +6304,11 @@
   if (tfMemPrivacyBtn) {
     tfMemPrivacyBtn.addEventListener("click", () => {
       closeTfMemberModal();
-      navigateTo("settings");
-      const target = document.getElementById("set-team-sharing-section");
+      navigateTo("profile");
+      if (typeof setProfileEditMode === "function") setProfileEditMode(false);
+      const target = document.getElementById("prof-sharing-card");
       if (target) {
-        setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+        setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
       }
     });
   }
@@ -7730,14 +7731,21 @@
         tfInvReceivedGrid.innerHTML = `
           <div class="tf-empty-card">
             <h3>No Team Invitations Received Yet</h3>
-            <p>Opt into TeamForge recommendations in your Profile or Settings so hackathon squad leads can discover your skills and invite you.</p>
+            <p>Opt into TeamForge recommendations in your Profile so hackathon squad leads can discover your skills and invite you.</p>
             <div class="tf-empty-actions">
-              <button type="button" class="btn-opp-sec" id="tf-inv-open-settings">Recommendation Settings &rarr;</button>
+              <button type="button" class="btn-opp-sec" id="tf-inv-open-settings">Sharing Settings in Profile &rarr;</button>
             </div>
           </div>
         `;
         const sBtn = document.getElementById("tf-inv-open-settings");
-        if (sBtn) sBtn.addEventListener("click", () => navigateTo("settings"));
+        if (sBtn) {
+          sBtn.addEventListener("click", () => {
+            navigateTo("profile");
+            if (typeof setProfileEditMode === "function") setProfileEditMode(false);
+            const target = document.getElementById("prof-sharing-card");
+            if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+          });
+        }
       } else {
         received.forEach((inv) => {
           const card = document.createElement("article");
@@ -8071,12 +8079,14 @@
     renderProfilePanel();
     if (openProfile) {
       navigateTo("profile");
-      setProfileEditMode(true);
-      showToast("Recommendations enabled! Add your skills & preferred roles below.");
+      setProfileEditMode(false);
+      const target = document.getElementById("prof-sharing-card");
+      if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+      showToast("Recommendations enabled! Review your sharing & preferred roles below.");
     } else if (enable) {
       showToast("You're now discoverable for TeamForge recommendations ✓");
     } else {
-      showToast("Got it — you can opt in anytime in Profile or Settings.");
+      showToast("Got it — you can opt in anytime in your Profile.");
     }
   }
 
@@ -8973,7 +8983,7 @@
   const setFontSize = document.getElementById("set-font-size");
   const setAlertHack = document.getElementById("set-alert-hack");
   const setAlertTeam = document.getElementById("set-alert-team");
-  const setPublicProfile = document.getElementById("set-public-profile");
+  const setOpenProfileSharingBtn = document.getElementById("set-open-profile-sharing-btn");
   const setResetBtn = document.getElementById("set-reset-btn");
   const setSaveBtn = document.getElementById("set-save-btn");
 
@@ -9021,14 +9031,10 @@
     });
   }
 
-  const setTfRecOptIn = document.getElementById("set-tf-rec-optin");
-  const setTfShowEmail = document.getElementById("set-tf-show-email");
-  const setTeamShareBio = document.getElementById("set-team-share-bio");
-  const setTeamShareLinks = document.getElementById("set-team-share-links");
-  const setTeamShareEmail = document.getElementById("set-team-share-email");
-  const setTeamShareContact = document.getElementById("set-team-share-contact");
-  const setTeamContactHandle = document.getElementById("set-team-contact-handle");
+  const profSharingCard = document.getElementById("prof-sharing-card");
+  const profSharingSaveBtn = document.getElementById("prof-sharing-save-btn");
   const profRecStatusPill = document.getElementById("prof-rec-status-pill");
+  const profPublicProfile = document.getElementById("prof-public-profile");
   const profTfRecOptIn = document.getElementById("prof-tf-rec-optin");
   const profTfShowEmail = document.getElementById("prof-tf-show-email");
   const profTfPrefRoles = document.getElementById("prof-tf-pref-roles");
@@ -9044,14 +9050,15 @@
     if (setFontSize) setFontSize.value = appSettings.fontSize || "13.5px";
     if (setAlertHack) setAlertHack.checked = appSettings.alertHack !== false;
     if (setAlertTeam) setAlertTeam.checked = appSettings.alertTeam !== false;
-    if (setPublicProfile) setPublicProfile.checked = appSettings.publicProfile !== false;
-    if (setTfRecOptIn) setTfRecOptIn.checked = Boolean(appSettings.teamforgeRecommendOptIn);
-    if (setTfShowEmail) setTfShowEmail.checked = Boolean(appSettings.teamforgeShowEmailOnRecommend);
-    if (setTeamShareBio) setTeamShareBio.checked = appSettings.teamShareBio !== false;
-    if (setTeamShareLinks) setTeamShareLinks.checked = appSettings.teamShareLinks !== false;
-    if (setTeamShareEmail) setTeamShareEmail.checked = Boolean(appSettings.teamShareEmail);
-    if (setTeamShareContact) setTeamShareContact.checked = Boolean(appSettings.teamShareContact);
-    if (setTeamContactHandle) setTeamContactHandle.value = appSettings.teamContactHandle || "";
+  }
+
+  if (setOpenProfileSharingBtn) {
+    setOpenProfileSharingBtn.addEventListener("click", () => {
+      navigateTo("profile");
+      if (typeof setProfileEditMode === "function") setProfileEditMode(false);
+      const target = document.getElementById("prof-sharing-card");
+      if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+    });
   }
 
   if (setDarkToggle) {
@@ -9069,14 +9076,6 @@
         fontSize: setFontSize?.value || "13.5px",
         alertHack: Boolean(setAlertHack?.checked),
         alertTeam: Boolean(setAlertTeam?.checked),
-        publicProfile: Boolean(setPublicProfile?.checked),
-        teamforgeRecommendOptIn: Boolean(setTfRecOptIn?.checked),
-        teamforgeShowEmailOnRecommend: Boolean(setTfShowEmail?.checked),
-        teamShareBio: Boolean(setTeamShareBio?.checked),
-        teamShareLinks: Boolean(setTeamShareLinks?.checked),
-        teamShareEmail: Boolean(setTeamShareEmail?.checked),
-        teamShareContact: Boolean(setTeamShareContact?.checked),
-        teamContactHandle: setTeamContactHandle?.value.trim() || "",
       };
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
@@ -9284,6 +9283,7 @@
     if (profInLinkedin) profInLinkedin.value = userProfile.linkedin || "";
     if (profInPortfolio) profInPortfolio.value = userProfile.portfolio || "";
     if (profInBio) profInBio.value = userProfile.bio || "";
+    if (profPublicProfile) profPublicProfile.checked = appSettings.publicProfile !== false;
     if (profTfRecOptIn) profTfRecOptIn.checked = Boolean(appSettings.teamforgeRecommendOptIn);
     if (profTfShowEmail) profTfShowEmail.checked = Boolean(appSettings.teamforgeShowEmailOnRecommend);
     if (profTfPrefRoles) profTfPrefRoles.value = appSettings.teamforgePreferredRoles || "";
@@ -9301,8 +9301,47 @@
     }
   }
 
+  if (profSharingSaveBtn) {
+    profSharingSaveBtn.addEventListener("click", async () => {
+      appSettings = {
+        ...appSettings,
+        publicProfile: Boolean(profPublicProfile?.checked),
+        teamforgeRecommendOptIn: Boolean(profTfRecOptIn?.checked),
+        teamforgeShowEmailOnRecommend: Boolean(profTfShowEmail?.checked),
+        teamforgePreferredRoles: profTfPrefRoles?.value.trim() || "",
+        teamShareBio: Boolean(profTeamShareBio?.checked),
+        teamShareLinks: Boolean(profTeamShareLinks?.checked),
+        teamShareEmail: Boolean(profTeamShareEmail?.checked),
+        teamShareContact: Boolean(profTeamShareContact?.checked),
+        teamContactHandle: profTeamContactHandle?.value.trim() || "",
+      };
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
+      } catch (_) {}
+      if (authToken) {
+        await apiRequest("/api/settings", {
+          method: "PUT",
+          body: {
+            publicProfile: appSettings.publicProfile,
+            teamforgeRecommendOptIn: appSettings.teamforgeRecommendOptIn,
+            teamforgeShowEmailOnRecommend: appSettings.teamforgeShowEmailOnRecommend,
+            teamforgePreferredRoles: appSettings.teamforgePreferredRoles,
+            teamShareBio: appSettings.teamShareBio,
+            teamShareLinks: appSettings.teamShareLinks,
+            teamShareEmail: appSettings.teamShareEmail,
+            teamShareContact: appSettings.teamShareContact,
+            teamContactHandle: appSettings.teamContactHandle,
+          },
+        });
+      }
+      renderProfilePanel();
+      showToast("Sharing & privacy settings saved ✓");
+    });
+  }
+
   function setProfileEditMode(isEditing) {
     if (profSummaryCard) profSummaryCard.classList.toggle("hidden", isEditing);
+    if (profSharingCard) profSharingCard.classList.toggle("hidden", isEditing);
     if (profEditCard) profEditCard.classList.toggle("hidden", !isEditing);
   }
 
@@ -9371,32 +9410,6 @@
         localStorage.setItem(PROFILE_KEY, JSON.stringify(userProfile));
       } catch (_) {}
       await persistProfileToServer();
-      appSettings.teamforgeRecommendOptIn = Boolean(profTfRecOptIn?.checked);
-      appSettings.teamforgeShowEmailOnRecommend = Boolean(profTfShowEmail?.checked);
-      appSettings.teamforgePreferredRoles = profTfPrefRoles?.value.trim() || "";
-      appSettings.teamShareBio = Boolean(profTeamShareBio?.checked);
-      appSettings.teamShareLinks = Boolean(profTeamShareLinks?.checked);
-      appSettings.teamShareEmail = Boolean(profTeamShareEmail?.checked);
-      appSettings.teamShareContact = Boolean(profTeamShareContact?.checked);
-      appSettings.teamContactHandle = profTeamContactHandle?.value.trim() || "";
-      try {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
-      } catch (_) {}
-      if (authToken) {
-        await apiRequest("/api/settings", {
-          method: "PUT",
-          body: {
-            teamforgeRecommendOptIn: appSettings.teamforgeRecommendOptIn,
-            teamforgeShowEmailOnRecommend: appSettings.teamforgeShowEmailOnRecommend,
-            teamforgePreferredRoles: appSettings.teamforgePreferredRoles,
-            teamShareBio: appSettings.teamShareBio,
-            teamShareLinks: appSettings.teamShareLinks,
-            teamShareEmail: appSettings.teamShareEmail,
-            teamShareContact: appSettings.teamShareContact,
-            teamContactHandle: appSettings.teamContactHandle,
-          },
-        });
-      }
       state.user = { id: state.user?.id, name: userProfile.name, email: userProfile.email };
       syncProfileHeader();
       syncSettingsPanel();

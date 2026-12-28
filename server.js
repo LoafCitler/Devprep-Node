@@ -496,6 +496,7 @@ async function serializeTeamListing(row, currentUserId) {
     mode: row.mode,
     deadline: row.deadline,
     isExpired: isTfDeadlineExpired(row.deadline),
+    isFull: Number(row.current_members || 0) >= Math.max(1, Number(row.max_members || 1)),
     neededRoles: safeParseJson(row.needed_roles_json, []),
     skills: safeParseJson(row.skills_json, []),
     description: row.description,
@@ -621,7 +622,7 @@ async function buildBootstrapPayload(userRow) {
   for (const r of oppRows) savedOpps[r.opp_key] = true;
 
   const allTeamforge = await Promise.all(tfRows.map((r) => serializeTeamListing(r, uid)));
-  const teamforge = allTeamforge.filter((item) => item.isMine || item.isMember || !item.isExpired);
+  const teamforge = allTeamforge.filter((item) => item.isMine || item.isMember || (!item.isExpired && !item.isFull));
 
   const appliedMap = {};
   for (const r of appliedRows) appliedMap[r.listing_id] = true;
@@ -2712,7 +2713,7 @@ async function handleRequest(req, res) {
         getUserTeamForgeInvites(auth.row.id),
       ]);
       const allTeamforge = await Promise.all(tfRows.map((r) => serializeTeamListing(r, auth.row.id)));
-      const teamforge = allTeamforge.filter((item) => item.isMine || item.isMember || !item.isExpired);
+      const teamforge = allTeamforge.filter((item) => item.isMine || item.isMember || (!item.isExpired && !item.isFull));
       sendJson(res, 200, { ok: true, teamforge, teamInvites });
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err.message });
@@ -3185,6 +3186,9 @@ async function handleRequest(req, res) {
 
         if (isTfDeadlineExpired(target.deadline)) {
           return sendJson(res, 400, { ok: false, error: "This listing's deadline has passed and it is no longer accepting requests." });
+        }
+        if (target.current_members >= target.max_members) {
+          return sendJson(res, 400, { ok: false, error: "This team is already full and no longer accepting requests." });
         }
 
         const dup = await db.prepare("SELECT id, COALESCE(status, 'pending') AS status FROM teamforge_requests WHERE listing_id = ? AND applicant_user_id = ?")

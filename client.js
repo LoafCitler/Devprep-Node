@@ -6519,6 +6519,13 @@
     );
   }
 
+  function isTfFull(item) {
+    if (!item) return false;
+    const cur = Number(item.currentMembers || 0);
+    const max = Math.max(1, Number(item.maxMembers || 1));
+    return Boolean(item.isFull || cur >= max);
+  }
+
   function formatLocalIsoDate(d) {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -7688,7 +7695,12 @@
     renderTeamForgeTeams();
     if (!tfListingsGrid) return;
     const openListings = tfListings.filter(
-      (item) => !item.isMine && !isTfJoined(item) && !item.isExpired && !isTfDeadlineExpired(item.deadline)
+      (item) =>
+        !item.isMine &&
+        !isTfJoined(item) &&
+        !item.isExpired &&
+        !isTfDeadlineExpired(item.deadline) &&
+        !isTfFull(item)
     );
     if (tfCountListings) tfCountListings.textContent = `${openListings.length} Open`;
 
@@ -8533,7 +8545,9 @@
     }
 
     if (teamGrid) {
-      const topTeams = tfListings.filter((t) => !t.isMine && !isTfJoined(t)).slice(0, 3);
+      const topTeams = tfListings
+        .filter((t) => !t.isMine && !isTfJoined(t) && !t.isExpired && !isTfDeadlineExpired(t.deadline) && !isTfFull(t))
+        .slice(0, 3);
       if (topTeams.length === 0) {
         teamGrid.innerHTML = `<div class="dt-card"><p class="dt-need">No open squads from other builders yet. Manage yours in TeamForge → Your Teams!</p></div>`;
       } else {

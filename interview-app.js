@@ -766,7 +766,7 @@
 
     el("iv-config-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!ivState.ctx.getAuthToken()) return ivState.ctx.showToast("Please login first to start an AI Mock Interview.");
+      if (!(ivState.ctx.hasAuthSession ? ivState.ctx.hasAuthSession() : ivState.ctx.getAuthToken())) return ivState.ctx.showToast("Please login first to start an AI Mock Interview.");
       const skills = Array.from(el("iv-cfg-skills-picker")?.querySelectorAll(".tf-pick-chip.active") || []).map((c) =>
         c.getAttribute("data-iv-skill")
       );
@@ -803,7 +803,7 @@
 
     el("iv-resume-upload-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!ivState.ctx.getAuthToken()) return ivState.ctx.showToast("Please login first to upload your resume.");
+      if (!(ivState.ctx.hasAuthSession ? ivState.ctx.hasAuthSession() : ivState.ctx.getAuthToken())) return ivState.ctx.showToast("Please login first to upload your resume.");
       const file = el("iv-resume-file")?.files?.[0];
       if (!file) return ivState.ctx.showToast("Select a PDF resume file first.");
       if (file.size > 5 * 1024 * 1024) return ivState.ctx.showToast("Resume must be under 5 MB.");
@@ -1045,7 +1045,7 @@
       if (ivState.activeTab === "history") renderHistoryAndCompare();
     },
     async onEnter() {
-      if (!ivState.dashboard && ivState.ctx?.getAuthToken?.()) {
+      if (!ivState.dashboard && (ivState.ctx?.hasAuthSession?.() || ivState.ctx?.getAuthToken?.())) {
         const res = await ivState.ctx.apiRequest("/api/interview/dashboard");
         if (res.ok && res.data?.dashboard) ivState.dashboard = res.data.dashboard;
       }

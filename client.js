@@ -560,7 +560,7 @@
   async function unlockFreeWebsite(destination = "dashboard") {
     closeMobileDrawer();
     hideTopLoginPopup();
-    if (!authToken) {
+    if (!hasAuthSession()) {
       const res = await apiRequest("/api/auth/demo", { method: "POST", body: {} });
       if (res.ok && res.data?.token) {
         saveAuthToken(res.data.token);
@@ -2192,7 +2192,7 @@
   }
 
   function persistSkillPathToServer() {
-    if (!authToken || !spState.hasGenerated) return;
+    if (!hasAuthSession() || !spState.hasGenerated) return;
     apiRequest("/api/skillpath", {
       method: "PUT",
       body: {
@@ -3133,7 +3133,7 @@
       const revBtn = card.querySelector(".trk-toggle-rev-btn");
       if (revBtn) {
         revBtn.addEventListener("click", async () => {
-          if (!authToken) {
+          if (!hasAuthSession()) {
             showToast("Sign in to update revision status.");
             return;
           }
@@ -3201,7 +3201,7 @@
   if (arenaCustomForm) {
     arenaCustomForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!authToken) {
+      if (!hasAuthSession()) {
         showToast("Please sign in to save questions in your Tracker.");
         return;
       }
@@ -3458,7 +3458,7 @@
       const toggleSolvedBtn = document.getElementById("arena-custom-toggle-solved");
       if (toggleSolvedBtn) {
         toggleSolvedBtn.addEventListener("click", async () => {
-          if (!authToken) return;
+          if (!hasAuthSession()) return;
           const res = await apiRequest(`/api/arena/custom-problems/${encodeURIComponent(prob.id)}/toggle-solved`, {
             method: "POST",
             body: {},
@@ -3495,7 +3495,7 @@
       arenaNotesTextarea.value = arenaState.notes?.[String(prob.id)] || "";
     }
     if (arenaNotesStatus) {
-      arenaNotesStatus.textContent = authToken ? "Saved to your account" : "Saved locally";
+      arenaNotesStatus.textContent = hasAuthSession() ? "Saved to your account" : "Saved locally";
     }
 
     syncProblemReactions(prob.id);
@@ -4088,7 +4088,7 @@
 
   async function joinLeetCodeContest(contest) {
     window.open(contest.officialUrl, "_blank", "noopener,noreferrer");
-    if (!authToken) {
+    if (!hasAuthSession()) {
       showToast("Login to record your contest join & track progress in My Contests.");
       return;
     }
@@ -4503,7 +4503,7 @@
 
   if (contestSyncBtn) {
     contestSyncBtn.addEventListener("click", async () => {
-      if (!authToken) {
+      if (!hasAuthSession()) {
         await fetchContestsFromServer(false);
         showToast("Official LeetCode schedule refreshed ✓");
         return;
@@ -4526,7 +4526,7 @@
   if (contestResultForm) {
     contestResultForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!authToken) {
+      if (!hasAuthSession()) {
         showToast("Please login first to save your contest result.");
         return;
       }
@@ -4567,7 +4567,7 @@
   if (contestAddForm) {
     contestAddForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!authToken) {
+      if (!hasAuthSession()) {
         showToast("Please login first to add a contest.");
         return;
       }
@@ -4971,7 +4971,7 @@
   }
 
   async function executePlaygroundCode() {
-    if (!authToken) {
+    if (!hasAuthSession()) {
       showToast("Please login first to execute code in the isolated sandbox.");
       return;
     }
@@ -5113,7 +5113,7 @@
   }
 
   async function runChallengeTestCases(markSolvedOnPass) {
-    if (!authToken) {
+    if (!hasAuthSession()) {
       showToast("Please login first to run challenge test cases.");
       return;
     }
@@ -5270,7 +5270,7 @@
   }
 
   function openPgSaveModal(mode = "save") {
-    if (!authToken) return showToast("Please login first to save programs privately.");
+    if (!hasAuthSession()) return showToast("Please login first to save programs privately.");
     pgState.saveMode = mode;
     if (!pgSaveModal || !pgSaveForm) return;
     pgSaveForm.reset();
@@ -5466,7 +5466,7 @@
   if (pgSaveForm) {
     pgSaveForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!authToken) return showToast("Login required to save programs.");
+      if (!hasAuthSession()) return showToast("Login required to save programs.");
       const cur = getActivePgFile();
       if (cur) cur.code = getPgEditorCode();
       const title = pgSaveName?.value.trim() || "Untitled Program";
@@ -5510,7 +5510,7 @@
     pgDelConfirmBtn.addEventListener("click", async () => {
       const delId = pgState.pendingDeleteId;
       pgDeleteModal?.classList.add("hidden");
-      if (!delId || !authToken) return;
+      if (!delId || !hasAuthSession()) return;
       const res = await apiRequest(`/api/playground/programs/${encodeURIComponent(delId)}`, { method: "DELETE" });
       if (!res.ok) return showToast(res.data?.error || "Could not delete program.");
       if (pgState.activeProgramId === delId) {
@@ -5605,6 +5605,7 @@
       apiRequest,
       showToast,
       getAuthToken: () => authToken,
+      hasAuthSession,
       loadMonaco: loadMonacoViaCdn,
     });
   }
@@ -5873,7 +5874,7 @@
   if (oppCustomForm) {
     oppCustomForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!authToken) {
+      if (!hasAuthSession()) {
         showToast("Please sign in to post an opportunity.");
         return;
       }
@@ -6337,7 +6338,7 @@
     tfMemModalBody.innerHTML = `<div class="tf-mem-loading">Loading shared profile details...</div>`;
     tfMemberModal.classList.remove("hidden");
 
-    if (!authToken) {
+    if (!hasAuthSession()) {
       tfMemModalBody.innerHTML = `<div class="tf-mem-privacy-note">Please sign in to view teammate details.</div>`;
       return;
     }
@@ -7154,7 +7155,7 @@
       btn.addEventListener("click", async () => {
         const reqId = btn.getAttribute("data-req-id");
         const decision = btn.getAttribute("data-tf-decision");
-        if (!authToken) {
+        if (!hasAuthSession()) {
           showToast("Sign in to manage applicant requests.");
           return;
         }
@@ -7692,7 +7693,7 @@
   }
 
   async function refreshTeamForgeData() {
-    if (!authToken) {
+    if (!hasAuthSession()) {
       renderTeamForgeListings();
       renderTeamForgeInvites();
       return;
@@ -7761,7 +7762,7 @@
   }
 
   async function refreshTeamForgeInvites() {
-    if (!authToken) {
+    if (!hasAuthSession()) {
       renderTeamForgeInvites();
       return;
     }
@@ -8011,7 +8012,7 @@
     if (tfRecList) tfRecList.innerHTML = `<div class="tf-empty-card"><p>Finding best teammate matches...</p></div>`;
     tfRecModal.classList.remove("hidden");
 
-    if (!authToken) {
+    if (!hasAuthSession()) {
       if (tfRecList) tfRecList.innerHTML = `<div class="tf-empty-card"><h3>Sign In Required</h3><p>Sign in to view matched users and send personalized invites.</p></div>`;
       return;
     }
@@ -9144,7 +9145,7 @@
 
   if (setPassBtn) {
     setPassBtn.addEventListener("click", async () => {
-      if (!authToken) {
+      if (!hasAuthSession()) {
         showToast("Please sign in first to update your password.");
         return;
       }
@@ -9414,7 +9415,7 @@
   }
 
   async function persistProfileToServer() {
-    if (!authToken) return;
+    if (!hasAuthSession()) return;
     await apiRequest("/api/profile", { method: "PUT", body: userProfile });
   }
 

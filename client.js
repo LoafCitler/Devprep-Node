@@ -535,28 +535,38 @@
     closeMobileDrawer();
     closeDashSidebar();
 
-    if (sectionKey === "home" && hasAccess()) {
+    let targetView = String(sectionKey || "");
+    let tfTargetTab = "";
+    if (targetView.startsWith("teamforge:")) {
+      tfTargetTab = targetView.slice("teamforge:".length).trim();
+      targetView = "teamforge";
+    }
+
+    if (targetView === "home" && hasAccess()) {
       hideTopLoginPopup();
       showView("dashboard");
       return;
     }
 
-    if (PUBLIC_SECTIONS.has(sectionKey)) {
+    if (PUBLIC_SECTIONS.has(targetView)) {
       hideTopLoginPopup();
-      if (views[sectionKey]) {
-        showView(sectionKey);
+      if (views[targetView]) {
+        showView(targetView);
       }
       return;
     }
 
     if (!hasAccess()) {
-      showTopLoginPopup(sectionKey);
+      showTopLoginPopup(targetView);
       return;
     }
 
     hideTopLoginPopup();
-    if (views[sectionKey]) {
-      showView(sectionKey);
+    if (views[targetView]) {
+      showView(targetView);
+      if (targetView === "teamforge" && tfTargetTab && typeof switchTeamForgeTab === "function") {
+        switchTeamForgeTab(tfTargetTab, false);
+      }
     }
   }
 
@@ -6301,6 +6311,9 @@
   const tfMemModalClose = document.getElementById("tf-mem-modal-close");
   const tfMemModalDone = document.getElementById("tf-mem-modal-done");
   const tfMemPrivacyBtn = document.getElementById("tf-mem-privacy-btn");
+  const tfMemAcceptBtn = document.getElementById("tf-mem-accept-btn");
+  const tfMemRejectBtn = document.getElementById("tf-mem-reject-btn");
+  let activeTfMemModalReq = null;
 
   function safeHttpUrl(raw) {
     const str = String(raw || "").trim();
@@ -6308,8 +6321,48 @@
     return /^https?:\/\//i.test(str) ? str : "";
   }
 
+  function setTfMemDecisionButtons(visible, disabled = false) {
+    if (tfMemAcceptBtn) {
+      tfMemAcceptBtn.classList.toggle("hidden", !visible);
+      tfMemAcceptBtn.disabled = disabled;
+    }
+    if (tfMemRejectBtn) {
+      tfMemRejectBtn.classList.toggle("hidden", !visible);
+      tfMemRejectBtn.disabled = disabled;
+    }
+    if (tfMemModalDone) {
+      tfMemModalDone.classList.toggle("btn-opp-pri", !visible);
+      tfMemModalDone.classList.toggle("btn-opp-sec", visible);
+    }
+  }
+
   function closeTfMemberModal() {
+    activeTfMemModalReq = null;
+    setTfMemDecisionButtons(false, false);
     if (tfMemberModal) tfMemberModal.classList.add("hidden");
+  }
+
+  async function handleTfRequestDecision(listing, reqId, decision, triggerBtns = []) {
+    if (!hasAuthSession()) {
+      showToast("Sign in to manage applicant requests.");
+      return false;
+    }
+    triggerBtns.forEach((b) => { if (b) b.disabled = true; });
+    const res = await apiRequest(
+      `/api/teamforge/${encodeURIComponent(listing.id)}/requests/${encodeURIComponent(reqId)}/decision`,
+      { method: "POST", body: { decision } }
+    );
+    if (res.ok && res.data?.listing) {
+      const idx = tfListings.findIndex((x) => x.id === listing.id);
+      if (idx !== -1) tfListings[idx] = res.data.listing;
+      saveTfListings();
+      renderTeamForgeListings();
+      showToast(decision === "accept" ? "Teammate accepted into squad ✓" : "Request declined.");
+      return true;
+    }
+    triggerBtns.forEach((b) => { if (b) b.disabled = false; });
+    showToast(res.data?.error || "Could not update request.");
+    return false;
   }
 
   if (tfMemModalClose) tfMemModalClose.addEventListener("click", closeTfMemberModal);
@@ -6325,45 +6378,47 @@
       openProfileSharingSection();
     });
   }
+  [tfMemAcceptBtn, tfMemRejectBtn].forEach((btn) => {
+    if (!btn) return;
+    btn.addEventListener("click", async () => {
+      if (!activeTfMemModalReq) return;
+      const decision = btn.getAttribute("data-mem-decision");
+      const { listing, reqId } = activeTfMemModalReq;
+      const ok = await handleTfRequestDecision(listing, reqId, decision, [tfMemAcceptBtn, tfMemRejectBtn]);
+      if (ok) closeTfMemberModal();
+    });
+  });
 
-  async function openTfMemberModal(listing, userId, fallbackName, fallbackRole) {
-    if (!tfMemberModal || !tfMemModalBody) return;
-    const isLikelySelf = Number(userId) === Number(state.user?.id);
-    if (tfMemModalBadge) tfMemModalBadge.textContent = fallbackRole || "Team Member";
-    if (tfMemModalTitle) tfMemModalTitle.textContent = fallbackName || "Team Member";
-    if (tfMemModalSub) tfMemModalSub.textContent = listing?.project ? `Squad: ${listing.project}` : "Loading teammate details...";
-    if (tfMemPrivacyBtn) tfMemPrivacyBtn.classList.toggle("hidden", !isLikelySelf);
-    tfMemModalBody.innerHTML = `<div class="tf-mem-loading">Loading shared profile details...</div>`;
-    tfMemberModal.classList.remove("hidden");
-
-    if (!hasAuthSession()) {
-      tfMemModalBody.innerHTML = `<div class="tf-mem-privacy-note">Please sign in to view teammate details.</div>`;
-      return;
-    }
-
-    const res = await apiRequest(
-      `/api/teamforge/${encodeURIComponent(listing.id)}/members/${encodeURIComponent(userId)}/profile`
-    );
-    if (!res.ok || !res.data?.profile) {
-      tfMemModalBody.innerHTML = `<div class="tf-mem-privacy-note">${escapeHtmlAttr(res.data?.error || "Could not load teammate details.")}</div>`;
-      return;
-    }
-
-    const p = res.data.profile;
+  function renderTfProfileModalBody(listing, p, application = null) {
     const shared = p.shared || {};
     const initials = getTfInitials(p.name);
     const safeAvatar = safeHttpUrl(p.avatarUrl);
     const joinedLabel = p.joinedAt ? formatTfDate(p.joinedAt) : "";
-    const roleMetaParts = [
-      p.isLead ? "Team Lead" : p.teamRole || "Team Member",
-      !p.isLead && p.source ? (p.source === "invite" ? "Joined via invite" : "Joined via request") : "",
-      joinedLabel && joinedLabel !== "—" ? `${p.isLead ? "Created" : "Joined"} ${joinedLabel}` : "",
-    ].filter(Boolean);
+    const isApplicant = Boolean(application);
+    const appliedDateLabel = application?.createdAt ? formatTfDate(application.createdAt) : "";
+    const roleMetaParts = isApplicant
+      ? [
+          `Applied for ${application.roleApplied || "Developer"}`,
+          appliedDateLabel && appliedDateLabel !== "—" ? `Sent ${appliedDateLabel}` : "",
+        ].filter(Boolean)
+      : [
+          p.isLead ? "Team Lead" : p.teamRole || "Team Member",
+          !p.isLead && p.source ? (p.source === "invite" ? "Joined via invite" : "Joined via request") : "",
+          joinedLabel && joinedLabel !== "—" ? `${p.isLead ? "Created" : "Joined"} ${joinedLabel}` : "",
+        ].filter(Boolean);
 
-    if (tfMemModalBadge) tfMemModalBadge.textContent = p.isLead ? "Team Lead" : p.teamRole || "Team Member";
+    if (tfMemModalBadge) {
+      tfMemModalBadge.textContent = isApplicant
+        ? application.status === "pending"
+          ? "Join Request • Pending"
+          : "Join Request"
+        : p.isLead
+          ? "Team Lead"
+          : p.teamRole || "Team Member";
+    }
     if (tfMemModalTitle) tfMemModalTitle.textContent = `${p.name}${p.isSelf ? " (You)" : ""}`;
     if (tfMemModalSub) tfMemModalSub.textContent = roleMetaParts.join(" • ");
-    if (tfMemPrivacyBtn) tfMemPrivacyBtn.classList.toggle("hidden", !p.isSelf);
+    if (tfMemPrivacyBtn) tfMemPrivacyBtn.classList.toggle("hidden", isApplicant || !p.isSelf);
 
     const links = p.links || {};
     const linkItems = [
@@ -6387,7 +6442,7 @@
 
     tfMemModalBody.innerHTML = `
       ${
-        p.isSelf
+        !isApplicant && p.isSelf
           ? `<div class="tf-mem-preview-banner">Preview of what other members of <strong>${escapeHtmlAttr(listing.project || "this team")}</strong> currently see when they click your card.</div>`
           : ""
       }
@@ -6399,9 +6454,26 @@
           <strong>${escapeHtmlAttr(p.name)}${p.isSelf ? " (You)" : ""}</strong>
           ${p.sub ? `<span>${escapeHtmlAttr(p.sub)}</span>` : ""}
           ${p.track ? `<span class="tf-mem-track">Track: ${escapeHtmlAttr(p.track)}</span>` : ""}
-          ${!p.sub && !p.track ? `<span>${escapeHtmlAttr(p.isLead ? "Team Lead" : p.teamRole || "Team Member")}</span>` : ""}
+          ${
+            !p.sub && !p.track
+              ? `<span>${escapeHtmlAttr(isApplicant ? application.roleApplied || "Applicant" : p.isLead ? "Team Lead" : p.teamRole || "Team Member")}</span>`
+              : ""
+          }
         </div>
       </div>
+
+      ${
+        isApplicant
+          ? `<div class="tf-mem-section tf-mem-application-box">
+              <div class="tf-team-section-title">Application Details</div>
+              <div class="tf-mem-app-meta">
+                <span class="tf-role-chip">${escapeHtmlAttr(application.roleApplied || "Developer")}</span>
+                ${appliedDateLabel && appliedDateLabel !== "—" ? `<span class="tf-mem-app-date">Applied ${escapeHtmlAttr(appliedDateLabel)}</span>` : ""}
+              </div>
+              <p class="tf-mem-bio">${escapeHtmlAttr(application.note || "No intro note added.")}</p>
+            </div>`
+          : ""
+      }
 
       <div class="tf-mem-section">
         <div class="tf-team-section-title">Contact Details</div>
@@ -6433,7 +6505,7 @@
               </div>`
             : `<div class="tf-mem-privacy-note">${
                 !shared.email && !shared.contact
-                  ? `${p.isSelf ? "You have chosen not to share" : "This teammate hasn't shared"} email or direct contact details with teammates.`
+                  ? `${p.isSelf ? "You have chosen not to share" : isApplicant ? "This applicant hasn't shared" : "This teammate hasn't shared"} email or direct contact details.`
                   : "No contact details added yet."
               }</div>`
         }
@@ -6451,7 +6523,7 @@
               }
             </div>`
           : !shared.bio
-            ? `<div class="tf-mem-privacy-note">${p.isSelf ? "You hid" : "This teammate hid"} their bio, college details, and skills from teammates.</div>`
+            ? `<div class="tf-mem-privacy-note">${p.isSelf ? "You hid" : isApplicant ? "This applicant hid" : "This teammate hid"} their bio, college details, and skills.</div>`
             : ""
       }
 
@@ -6486,10 +6558,10 @@
       }
 
       ${
-        hiddenLabels.length && p.isSelf
+        hiddenLabels.length && p.isSelf && !isApplicant
           ? `<div class="tf-mem-privacy-note">Currently hidden from teammates: ${escapeHtmlAttr(hiddenLabels.join(", "))}.</div>`
           : !hasBioBlock && !hasLinksBlock && !hasContact && !p.isSelf
-            ? `<div class="tf-mem-privacy-note">This teammate currently only shares their basic name and team role.</div>`
+            ? `<div class="tf-mem-privacy-note">${isApplicant ? "This applicant currently only shares their basic name and application note." : "This teammate currently only shares their basic name and team role."}</div>`
             : ""
       }
     `;
@@ -6509,6 +6581,69 @@
         }
       });
     });
+  }
+
+  async function openTfMemberModal(listing, userId, fallbackName, fallbackRole) {
+    if (!tfMemberModal || !tfMemModalBody) return;
+    activeTfMemModalReq = null;
+    setTfMemDecisionButtons(false, false);
+    const isLikelySelf = Number(userId) === Number(state.user?.id);
+    if (tfMemModalBadge) tfMemModalBadge.textContent = fallbackRole || "Team Member";
+    if (tfMemModalTitle) tfMemModalTitle.textContent = fallbackName || "Team Member";
+    if (tfMemModalSub) tfMemModalSub.textContent = listing?.project ? `Squad: ${listing.project}` : "Loading teammate details...";
+    if (tfMemPrivacyBtn) tfMemPrivacyBtn.classList.toggle("hidden", !isLikelySelf);
+    tfMemModalBody.innerHTML = `<div class="tf-mem-loading">Loading shared profile details...</div>`;
+    tfMemberModal.classList.remove("hidden");
+
+    if (!hasAuthSession()) {
+      tfMemModalBody.innerHTML = `<div class="tf-mem-privacy-note">Please sign in to view teammate details.</div>`;
+      return;
+    }
+
+    const res = await apiRequest(
+      `/api/teamforge/${encodeURIComponent(listing.id)}/members/${encodeURIComponent(userId)}/profile`
+    );
+    if (!res.ok || !res.data?.profile) {
+      tfMemModalBody.innerHTML = `<div class="tf-mem-privacy-note">${escapeHtmlAttr(res.data?.error || "Could not load teammate details.")}</div>`;
+      return;
+    }
+
+    renderTfProfileModalBody(listing, res.data.profile, null);
+  }
+
+  async function openTfApplicantModal(listing, reqObj) {
+    if (!tfMemberModal || !tfMemModalBody || !reqObj) return;
+    const isPending = (reqObj.status || "pending") === "pending";
+    activeTfMemModalReq = isPending ? { listing, reqId: reqObj.id } : null;
+    setTfMemDecisionButtons(isPending, false);
+    if (tfMemModalBadge) tfMemModalBadge.textContent = isPending ? "Join Request • Pending" : "Join Request";
+    if (tfMemModalTitle) tfMemModalTitle.textContent = reqObj.applicantName || "Applicant";
+    if (tfMemModalSub) tfMemModalSub.textContent = `Applied for ${reqObj.roleApplied || "Developer"} • ${listing?.project || ""}`;
+    if (tfMemPrivacyBtn) tfMemPrivacyBtn.classList.add("hidden");
+    tfMemModalBody.innerHTML = `<div class="tf-mem-loading">Loading applicant's shared profile...</div>`;
+    tfMemberModal.classList.remove("hidden");
+
+    if (!hasAuthSession()) {
+      setTfMemDecisionButtons(false, false);
+      tfMemModalBody.innerHTML = `<div class="tf-mem-privacy-note">Please sign in to view applicant details.</div>`;
+      return;
+    }
+
+    const res = await apiRequest(
+      `/api/teamforge/${encodeURIComponent(listing.id)}/requests/${encodeURIComponent(reqObj.id)}/profile`
+    );
+    if (!res.ok || !res.data?.profile) {
+      tfMemModalBody.innerHTML = `
+        <div class="tf-mem-section tf-mem-application-box">
+          <div class="tf-team-section-title">Application Details</div>
+          <p class="tf-mem-bio">${escapeHtmlAttr(reqObj.note || "No intro note added.")}</p>
+        </div>
+        <div class="tf-mem-privacy-note">${escapeHtmlAttr(res.data?.error || "Could not load applicant details.")}</div>
+      `;
+      return;
+    }
+
+    renderTfProfileModalBody(listing, res.data.profile, res.data.application || reqObj);
   }
 
   function isTfJoined(item) {
@@ -7154,28 +7289,11 @@
     }
 
     card.querySelectorAll("[data-tf-decision]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
         const reqId = btn.getAttribute("data-req-id");
         const decision = btn.getAttribute("data-tf-decision");
-        if (!hasAuthSession()) {
-          showToast("Sign in to manage applicant requests.");
-          return;
-        }
-        btn.disabled = true;
-        const res = await apiRequest(
-          `/api/teamforge/${encodeURIComponent(item.id)}/requests/${encodeURIComponent(reqId)}/decision`,
-          { method: "POST", body: { decision } }
-        );
-        if (res.ok && res.data?.listing) {
-          const idx = tfListings.findIndex((x) => x.id === item.id);
-          if (idx !== -1) tfListings[idx] = res.data.listing;
-          saveTfListings();
-          renderTeamForgeListings();
-          showToast(decision === "accept" ? "Teammate accepted into squad ✓" : "Request declined.");
-        } else {
-          btn.disabled = false;
-          showToast(res.data?.error || "Could not update request.");
-        }
+        await handleTfRequestDecision(item, reqId, decision, [btn]);
       });
     });
 
@@ -7482,13 +7600,14 @@
       ${
         item.isMine && nonAcceptedReqs.length > 0
           ? `<div class="tf-team-section">
-               <div class="tf-team-section-title">Incoming Squad Requests (${nonAcceptedReqs.length})</div>
+               <div class="tf-team-section-title">Incoming Squad Requests (${nonAcceptedReqs.length})${nonAcceptedReqs.some((r) => (r.status || "pending") === "pending") ? ` <span class="tf-team-click-hint">&bull; Click applicant for details</span>` : ""}</div>
                <div class="tf-team-members-list">
                  ${nonAcceptedReqs
                    .map((req) => {
                      const reqSt = req.status || "pending";
+                     const isPending = reqSt === "pending";
                      return `
-                       <div class="tf-team-member-row">
+                       <div class="tf-team-member-row${isPending ? " clickable tf-applicant-row" : ""}"${isPending ? ` role="button" tabindex="0" data-req-id="${req.id}"` : ""}>
                          <span class="tf-team-member-avatar">${escapeHtmlAttr(getTfInitials(req.applicantName))}</span>
                          <div class="tf-team-member-meta">
                            <strong>${escapeHtmlAttr(req.applicantName)} &bull; ${escapeHtmlAttr(req.roleApplied)}</strong>
@@ -7496,9 +7615,10 @@
                          </div>
                          <div class="tf-req-actions">
                            ${
-                             reqSt === "pending"
+                             isPending
                                ? `<button type="button" class="tf-req-btn accept" data-tf-decision="accept" data-req-id="${req.id}">Accept</button>
-                                  <button type="button" class="tf-req-btn reject" data-tf-decision="reject" data-req-id="${req.id}">Reject</button>`
+                                  <button type="button" class="tf-req-btn reject" data-tf-decision="reject" data-req-id="${req.id}">Reject</button>
+                                  <span class="tf-team-member-chevron" aria-hidden="true">&rsaquo;</span>`
                                : `<span class="tf-req-pill ${reqSt}">${reqSt === "accepted" ? "Accepted ✓" : reqSt === "left" ? "Left" : reqSt === "removed" ? "Removed" : "Declined"}</span>`
                            }
                          </div>
@@ -7524,6 +7644,12 @@
 
     card.querySelectorAll(".tf-team-member-row.clickable").forEach((row) => {
       const openDetails = () => {
+        if (row.classList.contains("tf-applicant-row")) {
+          const reqId = Number(row.getAttribute("data-req-id"));
+          const reqObj = nonAcceptedReqs.find((r) => Number(r.id) === reqId);
+          if (reqObj) openTfApplicantModal(item, reqObj);
+          return;
+        }
         const uid = Number(row.getAttribute("data-member-user-id"));
         if (!uid) return;
         const mName = row.getAttribute("data-member-name") || "Team Member";
@@ -7531,7 +7657,7 @@
         openTfMemberModal(item, uid, mName, mRole);
       };
       row.addEventListener("click", (e) => {
-        if (e.target.closest(".tf-team-remove-btn")) return;
+        if (e.target.closest(".tf-team-remove-btn, [data-tf-decision]")) return;
         openDetails();
       });
       row.addEventListener("keydown", (e) => {
@@ -7607,28 +7733,11 @@
     if (manageBtn) manageBtn.addEventListener("click", () => openTeamForgeEdit(item));
 
     card.querySelectorAll("[data-tf-decision]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
         const reqId = btn.getAttribute("data-req-id");
         const decision = btn.getAttribute("data-tf-decision");
-        if (!hasAuthSession()) {
-          showToast("Sign in to manage applicant requests.");
-          return;
-        }
-        btn.disabled = true;
-        const res = await apiRequest(
-          `/api/teamforge/${encodeURIComponent(item.id)}/requests/${encodeURIComponent(reqId)}/decision`,
-          { method: "POST", body: { decision } }
-        );
-        if (res.ok && res.data?.listing) {
-          const idx = tfListings.findIndex((x) => x.id === item.id);
-          if (idx !== -1) tfListings[idx] = res.data.listing;
-          saveTfListings();
-          renderTeamForgeListings();
-          showToast(decision === "accept" ? "Teammate accepted into squad ✓" : "Request declined.");
-        } else {
-          btn.disabled = false;
-          showToast(res.data?.error || "Could not update request.");
-        }
+        await handleTfRequestDecision(item, reqId, decision, [btn]);
       });
     });
 
@@ -9050,9 +9159,9 @@
       row.className = `notif-card${n.unread ? " unread" : ""}`;
       row.innerHTML = `
         <div class="notif-main">
-          <h4>${n.title}</h4>
-          <p>${n.desc}</p>
-          <span class="notif-time">${n.time} ${n.unread ? "• Unread" : "• Read"}</span>
+          <h4>${escapeHtmlAttr(n.title)}</h4>
+          <p>${escapeHtmlAttr(n.desc)}</p>
+          <span class="notif-time">${escapeHtmlAttr(n.time)} ${n.unread ? "• Unread" : "• Read"}</span>
         </div>
         <div class="notif-actions">
           ${n.unread ? `<button type="button" class="btn-opp-sec notif-read-btn" style="padding:7px 12px;">Mark Read</button>` : ""}

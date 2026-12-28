@@ -458,6 +458,71 @@ function isTfDeadlineExpired(raw) {
   return Date.now() > endMs;
 }
 
+function buildSharedTeamProfile(uRow, { teamRole, isLead = false, source = "", joinedAt = null, fallbackLeadContact = "", isSelf = false } = {}) {
+  const uSettings = { ...DEFAULT_SETTINGS, ...safeParseJson(uRow.settings_json, {}) };
+  const shareBio = uSettings.teamShareBio !== false;
+  const shareLinks = uSettings.teamShareLinks !== false;
+  const shareEmail = Boolean(uSettings.teamShareEmail);
+  const shareContact = Boolean(uSettings.teamShareContact);
+  const contactHandle = String(uSettings.teamContactHandle || "").trim().slice(0, 200);
+  const effectiveContact = shareContact
+    ? contactHandle || (isLead ? String(fallbackLeadContact || "").trim() : "")
+    : "";
+
+  return {
+    userId: uRow.id,
+    name: uRow.name || "Developer",
+    avatarUrl: uRow.avatar_url || "",
+    teamRole,
+    isLead,
+    source,
+    joinedAt,
+    isSelf,
+    shared: {
+      bio: shareBio,
+      links: shareLinks,
+      email: shareEmail,
+      contact: shareContact,
+    },
+    sub: shareBio ? String(uRow.college_sub || "") : "",
+    track: shareBio ? String(uRow.track || "") : "",
+    bio: shareBio ? String(uRow.bio || "") : "",
+    skills: shareBio ? splitTfList(uRow.skills) : [],
+    email: shareEmail ? String(uRow.email || "") : "",
+    contact: effectiveContact,
+    links: shareLinks
+      ? {
+          github: String(uRow.github || ""),
+          xUrl: String(uRow.x_url || ""),
+          linkedin: String(uRow.linkedin || ""),
+          portfolio: String(uRow.portfolio || ""),
+        }
+      : { github: "", xUrl: "", linkedin: "", portfolio: "" },
+    codingPlatforms: shareLinks ? safeParseJson(uRow.coding_platforms_json, []) : [],
+  };
+}
+
+function buildJoinRequestNotifDesc(applicantRow, applicantName, role, note, isReapply = false) {
+  const cleanName = String(applicantName || applicantRow?.name || "Developer").trim();
+  const cleanRole = String(role || "Developer").trim();
+  const uSettings = { ...DEFAULT_SETTINGS, ...safeParseJson(applicantRow?.settings_json, {}) };
+  const shareBio = uSettings.teamShareBio !== false;
+  const metaParts = [];
+  if (shareBio) {
+    const college = String(applicantRow?.college_sub || "").trim();
+    if (college) metaParts.push(college.slice(0, 48));
+    const skills = splitTfList(applicantRow?.skills).slice(0, 3);
+    if (skills.length) metaParts.push(`Skills: ${skills.join(", ")}`);
+  }
+  const cleanNote = String(note || "").replace(/\s+/g, " ").trim();
+  const noteSnippet = cleanNote
+    ? ` — "${cleanNote.slice(0, 110)}${cleanNote.length > 110 ? "…" : ""}"`
+    : "";
+  const verb = isReapply ? "re-applied" : "applied";
+  const metaSuffix = metaParts.length ? ` (${metaParts.join(" • ")})` : "";
+  return `${cleanName} ${verb} for ${cleanRole}${metaSuffix}.${noteSnippet} Open Your Teams to view full shared details.`;
+}
+
 async function serializeTeamListing(row, currentUserId) {
   const isMine = Boolean(currentUserId && row.creator_user_id === currentUserId);
   const requests = isMine
@@ -3088,48 +3153,80 @@ async function handleRequest(req, res) {
         }
         if (!uRow) return sendJson(res, 404, { ok: false, error: "User profile not found." });
 
-        const uSettings = { ...DEFAULT_SETTINGS, ...safeParseJson(uRow.settings_json, {}) };
-        const shareBio = uSettings.teamShareBio !== false;
-        const shareLinks = uSettings.teamShareLinks !== false;
-        const shareEmail = Boolean(uSettings.teamShareEmail);
-        const shareContact = Boolean(uSettings.teamShareContact);
-        const contactHandle = String(uSettings.teamContactHandle || "").trim().slice(0, 200);
-        const effectiveContact = shareContact
-          ? contactHandle || (isLead ? String(existing.contact || "").trim() : "")
-          : "";
-
         sendJson(res, 200, {
           ok: true,
-          profile: {
-            userId: uRow.id,
-            name: uRow.name || "Developer",
-            avatarUrl: uRow.avatar_url || "",
+          profile: buildSharedTeamProfile(uRow, {
             teamRole,
             isLead,
             source,
             joinedAt,
+            fallbackLeadContact: isLead ? existing.contact : "",
             isSelf: uRow.id === auth.row.id,
-            shared: {
-              bio: shareBio,
-              links: shareLinks,
-              email: shareEmail,
-              contact: shareContact,
-            },
-            sub: shareBio ? String(uRow.college_sub || "") : "",
-            track: shareBio ? String(uRow.track || "") : "",
-            bio: shareBio ? String(uRow.bio || "") : "",
-            skills: shareBio ? splitTfList(uRow.skills) : [],
-            email: shareEmail ? String(uRow.email || "") : "",
-            contact: effectiveContact,
-            links: shareLinks
-              ? {
-                  github: String(uRow.github || ""),
-                  xUrl: String(uRow.x_url || ""),
-                  linkedin: String(uRow.linkedin || ""),
-                  portfolio: String(uRow.portfolio || ""),
-                }
-              : { github: "", xUrl: "", linkedin: "", portfolio: "" },
-            codingPlatforms: shareLinks ? safeParseJson(uRow.coding_platforms_json, []) : [],
+          }),
+        });
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err.message });
+      }
+      return;
+    }
+
+    // GET /api/teamforge/:id/requests/:reqId/profile (owner-only for pending/accepted applicants, respects sharing settings)
+    if (parts[1] === "requests" && parts[3] === "profile" && req.method === "GET") {
+      try {
+        const reqId = Number(parts[2]);
+        if (!Number.isInteger(reqId) || reqId <= 0) {
+          return sendJson(res, 400, { ok: false, error: "Invalid request ID." });
+        }
+        const existing = await db.prepare("SELECT * FROM teamforge_listings WHERE id = ?").get(listingId);
+        if (!existing) return sendJson(res, 404, { ok: false, error: "Team listing not found." });
+        if (existing.creator_user_id !== auth.row.id) {
+          return sendJson(res, 403, { ok: false, error: "Only the team lead can view applicant details." });
+        }
+        const reqRow = await db
+          .prepare(
+            `SELECT id, applicant_user_id, applicant_name, role_applied, note, COALESCE(status, 'pending') AS status, created_at
+             FROM teamforge_requests WHERE id = ? AND listing_id = ?`
+          )
+          .get(reqId, listingId);
+        if (!reqRow) return sendJson(res, 404, { ok: false, error: "Join request not found." });
+
+        const reqStatus = String(reqRow.status || "pending");
+        if (reqStatus !== "pending" && reqStatus !== "accepted") {
+          return sendJson(res, 403, {
+            ok: false,
+            error: "Applicant profile details are only available for pending or accepted requests.",
+          });
+        }
+
+        const uRow = await db
+          .prepare(
+            `SELECT id, name, email, avatar_url, college_sub, track, bio, skills,
+                    github, x_url, linkedin, portfolio, coding_platforms_json, settings_json
+             FROM users WHERE id = ?`
+          )
+          .get(reqRow.applicant_user_id);
+        if (!uRow) return sendJson(res, 404, { ok: false, error: "Applicant profile not found." });
+
+        const profile = buildSharedTeamProfile(uRow, {
+          teamRole: reqRow.role_applied || "Applicant",
+          isLead: false,
+          source: "request",
+          joinedAt: reqRow.created_at || null,
+          isSelf: uRow.id === auth.row.id,
+        });
+        if (!profile.name && reqRow.applicant_name) profile.name = reqRow.applicant_name;
+
+        sendJson(res, 200, {
+          ok: true,
+          profile,
+          application: {
+            id: reqRow.id,
+            applicantUserId: reqRow.applicant_user_id,
+            applicantName: reqRow.applicant_name || profile.name,
+            roleApplied: reqRow.role_applied || "Developer",
+            note: reqRow.note || "",
+            status: reqStatus,
+            createdAt: reqRow.created_at || null,
           },
         });
       } catch (err) {
@@ -3298,12 +3395,12 @@ async function handleRequest(req, res) {
           if (target.creator_user_id && target.creator_user_id !== auth.row.id) {
             await db.prepare(
               `INSERT INTO notifications (id, user_id, type, title, desc, time_label, nav, unread)
-               VALUES (?, ?, 'team', ?, ?, 'Just now', 'teamforge', 1)`
+               VALUES (?, ?, 'team', ?, ?, 'Just now', 'teamforge:teams', 1)`
             ).run(
               `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               target.creator_user_id,
               `New Squad Join Request for ${target.project}`,
-              `${b.name || auth.row.name} applied for ${b.role || "Developer"} role.`
+              buildJoinRequestNotifDesc(auth.row, b.name || auth.row.name, b.role || "Developer", b.note || "", false)
             );
           }
         } else if (dup.status !== "pending" && dup.status !== "accepted") {
@@ -3321,12 +3418,12 @@ async function handleRequest(req, res) {
           if (target.creator_user_id && target.creator_user_id !== auth.row.id) {
             await db.prepare(
               `INSERT INTO notifications (id, user_id, type, title, desc, time_label, nav, unread)
-               VALUES (?, ?, 'team', ?, ?, 'Just now', 'teamforge', 1)`
+               VALUES (?, ?, 'team', ?, ?, 'Just now', 'teamforge:teams', 1)`
             ).run(
               `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               target.creator_user_id,
               `New Squad Join Request for ${target.project}`,
-              `${b.name || auth.row.name} re-applied for ${b.role || "Developer"} role.`
+              buildJoinRequestNotifDesc(auth.row, b.name || auth.row.name, b.role || "Developer", b.note || "", true)
             );
           }
         }

@@ -7208,9 +7208,10 @@ body.dark-mode .ai-stop-btn:hover {
 
   .dash-shell {
     grid-template-columns: 1fr;
-    height: 100vh;
-    height: 100dvh;
-    overflow: hidden;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
   }
 
   .dash-sidebar {
@@ -11869,9 +11870,41 @@ body:not(.dark-mode) .stat-ico.green {
   .dash-shell:not(.has-right-sidebar) .dash-panel.active-dash-panel {
     flex: 1 1 auto;
     min-height: 0;
-    height: 100%;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
+    height: auto;
+    overflow: visible;
+  }
+}
+
+/* Enable native document scrolling & pull-to-refresh on mobile/tablet dashboard views */
+@media (max-width: 920px) {
+  body.in-dashboard {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+    overflow-x: clip;
+  }
+
+  body.in-dashboard .dash-shell {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  body.in-dashboard .dash-main-wrap,
+  body.in-dashboard .dash-body-wrap,
+  body.in-dashboard .dash-shell.has-right-sidebar .dash-body-wrap,
+  body.in-dashboard .dash-shell:not(.has-right-sidebar) .dash-body-wrap,
+  body.in-dashboard .dash-panels-col,
+  body.in-dashboard .dash-shell:not(.has-right-sidebar) .dash-panels-col,
+  body.in-dashboard .dash-panel.active-dash-panel,
+  body.in-dashboard .dash-shell:not(.has-right-sidebar) .dash-panel.active-dash-panel,
+  body.in-dashboard .dash-right-col {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    overscroll-behavior: auto;
   }
 }
 

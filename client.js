@@ -461,6 +461,9 @@
     }
     if (isDash && views[viewKey]) {
       views[viewKey].scrollTo({ top: 0, behavior: "instant" });
+      if (scrollTop && window.matchMedia && window.matchMedia("(max-width: 920px)").matches) {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
     }
     if (syncHistory && window.location.protocol !== "file:") {
       const nextPath = VIEW_TO_ROUTE[viewKey] || "/";

@@ -1109,7 +1109,7 @@
 
     if (typeof tfListings !== "undefined") {
       tfListings
-        .filter((t) => `${t.project} ${t.hackathon} ${(t.neededRoles || []).join(" ")}`.toLowerCase().includes(q))
+        .filter((t) => `${t.project} ${t.hackathon} ${getTfOpenRoles(t).join(" ")}`.toLowerCase().includes(q))
         .slice(0, 3)
         .forEach((t) => {
           hits.push({
@@ -1239,7 +1239,7 @@
       `${j.title} ${j.company} ${j.summary} ${(j.tags || []).join(" ")}`.toLowerCase().includes(q)
     ).length;
     const teamMatches = tfListings.filter((t) =>
-      `${t.hackathon} ${t.project} ${t.lead} ${(t.neededRoles || []).join(" ")} ${(t.skills || []).join(" ")} ${t.description}`
+      `${t.hackathon} ${t.project} ${t.lead} ${getTfOpenRoles(t).join(" ")} ${(t.skills || []).join(" ")} ${t.description}`
         .toLowerCase()
         .includes(q)
     ).length;
@@ -6844,13 +6844,16 @@
     tfState.activeJoinId = item.id;
     if (tfJoinBadge) tfJoinBadge.textContent = item.hackathon;
     if (tfJoinTitle) tfJoinTitle.textContent = `Join ${item.project}`;
-    const neededRoles = Array.isArray(item.neededRoles)
+    const allListedRoles = Array.isArray(item.neededRoles)
       ? item.neededRoles.map((r) => String(r || "").trim()).filter(Boolean)
       : [];
+    const neededRoles = getTfOpenRoles(item);
     if (tfJoinSub) {
       tfJoinSub.textContent = neededRoles.length
         ? `Team Lead: ${item.lead} • Looking for: ${neededRoles.join(", ")}`
-        : `Team Lead: ${item.lead}`;
+        : allListedRoles.length
+          ? `Team Lead: ${item.lead} • All listed roles filled`
+          : `Team Lead: ${item.lead}`;
     }
     if (tfJoinName) tfJoinName.value = state.user?.name || userProfile?.name || "Developer";
     if (tfJoinRolePicker) {
@@ -6921,7 +6924,8 @@
       ? item.requests.filter((r) => (r.status || "pending") !== "accepted")
       : [];
     const membersList = Array.isArray(item.members) ? item.members : [];
-    const neededRoles = Array.isArray(item.neededRoles) ? item.neededRoles.filter(Boolean) : [];
+    const allListedRoles = Array.isArray(item.neededRoles) ? item.neededRoles.filter(Boolean) : [];
+    const neededRoles = getTfOpenRoles(item);
     const skills = Array.isArray(item.skills) ? item.skills.filter(Boolean) : [];
     const applicants = Number(item.applicants || 0);
     const isExpired = Boolean(item.isExpired || isTfDeadlineExpired(item.deadline));
@@ -6950,7 +6954,7 @@
             ${
               neededRoles.length
                 ? neededRoles.map((r) => `<span class="tf-role-chip">${escapeHtmlAttr(r)}</span>`).join("")
-                : `<span class="tf-team-muted-chip">Open to all roles</span>`
+                : `<span class="tf-team-muted-chip">${allListedRoles.length ? "All required roles filled" : "Open to all roles"}</span>`
             }
           </div>
         </div>
@@ -7244,7 +7248,7 @@
     mine.slice(0, 2).forEach((item) => {
       const st = getTfStatusInfo(item);
       const pillCls = st.remaining === 0 ? "dl-pill" : st.remaining === 1 ? "dl-pill orange" : "dl-pill green";
-      const rolesNeeded = Array.isArray(item.neededRoles) ? item.neededRoles.filter(Boolean) : [];
+      const rolesNeeded = getTfOpenRoles(item);
       const filledRoles = Array.isArray(item.filledRoles) ? item.filledRoles.filter(Boolean) : [];
       const slotCount = Math.min(st.max, 8);
       const slotDots = Array.from({ length: slotCount }, (_, i) =>
@@ -7292,6 +7296,20 @@
     const neededRoles = Array.isArray(item?.neededRoles)
       ? item.neededRoles.map((r) => String(r || "").trim()).filter(Boolean)
       : [];
+    const membersList = Array.isArray(item?.members) ? item.members : [];
+    if (Array.isArray(item?.openRoles) && membersList.length === 0) {
+      const serverOpen = item.openRoles.map((r) => String(r || "").trim()).filter(Boolean);
+      if (item && !item.isMine && (item.myRole || myInvite?.roleOffered)) {
+        const extraKeys = new Set();
+        String(item.myRole || myInvite?.roleOffered || "")
+          .split(",")
+          .map((r) => r.trim().toLowerCase().replace(/\s+/g, " "))
+          .filter(Boolean)
+          .forEach((k) => extraKeys.add(k));
+        return serverOpen.filter((r) => !extraKeys.has(r.toLowerCase().replace(/\s+/g, " ")));
+      }
+      return serverOpen;
+    }
     const filledKeys = new Set();
     const addRoleValue = (raw) => {
       String(raw || "")
@@ -7300,7 +7318,6 @@
         .filter(Boolean)
         .forEach((key) => filledKeys.add(key));
     };
-    const membersList = Array.isArray(item?.members) ? item.members : [];
     membersList.forEach((m) => addRoleValue(m?.role));
     if (item && !item.isMine && membersList.length === 0) {
       addRoleValue(item.myRole || myInvite?.roleOffered);
@@ -7728,10 +7745,11 @@
 
     const q = tfState.search.trim().toLowerCase();
     const filtered = openListings.filter((item) => {
+      const openRoles = getTfOpenRoles(item);
       const matchRole =
         tfState.roleFilter === "all" ||
-        item.neededRoles.some((r) => r.toLowerCase().includes(tfState.roleFilter.toLowerCase()));
-      const hay = `${item.hackathon} ${item.project} ${item.lead} ${item.neededRoles.join(" ")} ${item.skills.join(" ")} ${item.description}`.toLowerCase();
+        openRoles.some((r) => r.toLowerCase().includes(tfState.roleFilter.toLowerCase()));
+      const hay = `${item.hackathon} ${item.project} ${item.lead} ${openRoles.join(" ")} ${item.skills.join(" ")} ${item.description}`.toLowerCase();
       const matchSearch = !q || hay.includes(q);
       return matchRole && matchSearch;
     });
@@ -8111,9 +8129,12 @@
     if (tfInvModalTitle) tfInvModalTitle.textContent = `Invite ${candidate.name}`;
     if (tfInvModalSub) tfInvModalSub.textContent = `Invite to join ${listing.project} (${listing.hackathon})`;
 
-    const roles = Array.isArray(listing.neededRoles) && listing.neededRoles.length
-      ? listing.neededRoles
-      : ["Full Stack Dev", "Frontend Dev", "Backend Dev", "AI / ML Engineer"];
+    const openRoles = getTfOpenRoles(listing);
+    const roles = openRoles.length
+      ? openRoles
+      : Array.isArray(listing.neededRoles) && listing.neededRoles.length
+        ? listing.neededRoles
+        : ["Full Stack Dev", "Frontend Dev", "Backend Dev", "AI / ML Engineer"];
     if (tfInvRoleSelect) {
       tfInvRoleSelect.innerHTML = roles.map((r) => `<option value="${escapeHtmlAttr(r)}">${escapeHtmlAttr(r)}</option>`).join("") +
         `<option value="__custom__">Custom Role...</option>`;
@@ -8585,7 +8606,11 @@
                   <span class="dt-badge ${badgeCls}">${badgeText}</span>
                 </div>
                 <p class="dt-stack">${escapeHtmlAttr((t.skills || []).slice(0, 3).join(" • "))}</p>
-                <p class="dt-need">Need: ${escapeHtmlAttr((t.neededRoles || []).slice(0, 2).join(", "))}</p>
+                <p class="dt-need">${(() => {
+                  const openRoles = getTfOpenRoles(t);
+                  if (openRoles.length) return `Need: ${escapeHtmlAttr(openRoles.slice(0, 2).join(", "))}`;
+                  return (t.neededRoles || []).length ? "All listed roles filled" : "Open to all roles";
+                })()}</p>
                 <div class="dt-foot">
                   <span class="dt-apps">${t.currentMembers}/${t.maxMembers} members • ${t.applicants || 0} requests</span>
                   <button type="button" class="btn-dt-apply" data-dash-team-id="${escapeHtmlAttr(t.id)}">${t.isMine ? "Manage" : applied ? "Applied ✓" : "View & Apply"}</button>

@@ -185,9 +185,83 @@ function splitTfList(raw) {
     .filter(Boolean);
 }
 
+function normalizeTfRoleKey(raw) {
+  return String(raw || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function collectTfFilledRoleKeys(roleValues) {
+  const filledKeys = new Set();
+  for (const val of roleValues || []) {
+    String(val || "")
+      .split(",")
+      .map(normalizeTfRoleKey)
+      .filter(Boolean)
+      .forEach((key) => filledKeys.add(key));
+  }
+  return filledKeys;
+}
+
+function computeTfRoleBreakdown(neededRolesRaw, memberRoleValues) {
+  const allRoles = Array.isArray(neededRolesRaw)
+    ? neededRolesRaw.map((r) => String(r || "").trim()).filter(Boolean)
+    : [];
+  const filledKeys = collectTfFilledRoleKeys(memberRoleValues);
+  if (filledKeys.size === 0) {
+    return { allRoles, openRoles: allRoles, filledRoles: [] };
+  }
+  const openRoles = [];
+  const filledRoles = [];
+  for (const role of allRoles) {
+    if (filledKeys.has(normalizeTfRoleKey(role))) filledRoles.push(role);
+    else openRoles.push(role);
+  }
+  return { allRoles, openRoles, filledRoles };
+}
+
+async function getTfAcceptedMemberRoleValues(listingId, creatorUserId) {
+  const [accInvRows, accReqRows] = await Promise.all([
+    db
+      .prepare(
+        `SELECT invitee_user_id AS user_id, role_offered AS role
+         FROM teamforge_invites
+         WHERE listing_id = ? AND status = 'accepted'
+         ORDER BY id DESC`
+      )
+      .all(listingId),
+    db
+      .prepare(
+        `SELECT applicant_user_id AS user_id, role_applied AS role
+         FROM teamforge_requests
+         WHERE listing_id = ? AND COALESCE(status, 'pending') = 'accepted'
+         ORDER BY id DESC`
+      )
+      .all(listingId),
+  ]);
+  const seen = new Set();
+  if (creatorUserId) seen.add(creatorUserId);
+  const roleValues = [];
+  for (const m of accInvRows) {
+    if (m.user_id && !seen.has(m.user_id)) {
+      seen.add(m.user_id);
+      roleValues.push(m.role);
+    }
+  }
+  for (const m of accReqRows) {
+    if (m.user_id && !seen.has(m.user_id)) {
+      seen.add(m.user_id);
+      roleValues.push(m.role);
+    }
+  }
+  return roleValues;
+}
+
 async function computeTeamForgeRecommendations(listingRow, currentUserId) {
   const listingSkillsRaw = safeParseJson(listingRow.skills_json, []);
-  const listingRolesRaw = safeParseJson(listingRow.needed_roles_json, []);
+  const memberRoleValues = await getTfAcceptedMemberRoleValues(listingRow.id, listingRow.creator_user_id);
+  const { openRoles: listingRolesRaw } = computeTfRoleBreakdown(
+    safeParseJson(listingRow.needed_roles_json, []),
+    memberRoleValues
+  );
   const listingSkillsNorm = listingSkillsRaw.map((s) => ({ raw: s, norm: normalizeTfToken(s) })).filter((s) => s.norm);
   const listingRolesNorm = listingRolesRaw.map((r) => ({ raw: r, norm: normalizeTfToken(r) })).filter((r) => r.norm);
   const descWords = new Set(
@@ -438,28 +512,6 @@ async function serializeTeamListing(row, currentUserId) {
     }
     const seenMemberIds = new Set();
     if (row.creator_user_id) seenMemberIds.add(row.creator_user_id);
-    const accReqRows = await db.prepare(
-        `SELECT r.applicant_user_id AS user_id, COALESCE(u.name, r.applicant_name) AS name,
-                COALESCE(u.college_sub, '') AS college_sub, r.role_applied AS role, r.created_at
-         FROM teamforge_requests r
-         LEFT JOIN users u ON u.id = r.applicant_user_id
-         WHERE r.listing_id = ? AND COALESCE(r.status, 'pending') = 'accepted'
-         ORDER BY r.id DESC`
-      )
-      .all(row.id);
-    for (const m of accReqRows) {
-      if (m.user_id && !seenMemberIds.has(m.user_id)) {
-        seenMemberIds.add(m.user_id);
-        members.push({
-          userId: m.user_id,
-          name: m.name,
-          collegeSub: m.college_sub || "",
-          role: m.role,
-          source: "request",
-          joinedAt: m.created_at,
-        });
-      }
-    }
     const accInvRows = await db.prepare(
         `SELECT i.invitee_user_id AS user_id, u.name AS name,
                 COALESCE(u.college_sub, '') AS college_sub, i.role_offered AS role, i.created_at
@@ -482,7 +534,38 @@ async function serializeTeamListing(row, currentUserId) {
         });
       }
     }
+    const accReqRows = await db.prepare(
+        `SELECT r.applicant_user_id AS user_id, COALESCE(u.name, r.applicant_name) AS name,
+                COALESCE(u.college_sub, '') AS college_sub, r.role_applied AS role, r.created_at
+         FROM teamforge_requests r
+         LEFT JOIN users u ON u.id = r.applicant_user_id
+         WHERE r.listing_id = ? AND COALESCE(r.status, 'pending') = 'accepted'
+         ORDER BY r.id DESC`
+      )
+      .all(row.id);
+    for (const m of accReqRows) {
+      if (m.user_id && !seenMemberIds.has(m.user_id)) {
+        seenMemberIds.add(m.user_id);
+        members.push({
+          userId: m.user_id,
+          name: m.name,
+          collegeSub: m.college_sub || "",
+          role: m.role,
+          source: "request",
+          joinedAt: m.created_at,
+        });
+      }
+    }
   }
+
+  const memberRoleValues =
+    isMine || isMember
+      ? members.map((m) => m.role)
+      : await getTfAcceptedMemberRoleValues(row.id, row.creator_user_id);
+  const { allRoles: neededRoles, openRoles, filledRoles } = computeTfRoleBreakdown(
+    safeParseJson(row.needed_roles_json, []),
+    memberRoleValues
+  );
 
   return {
     id: row.id,
@@ -497,7 +580,9 @@ async function serializeTeamListing(row, currentUserId) {
     deadline: row.deadline,
     isExpired: isTfDeadlineExpired(row.deadline),
     isFull: Number(row.current_members || 0) >= Math.max(1, Number(row.max_members || 1)),
-    neededRoles: safeParseJson(row.needed_roles_json, []),
+    neededRoles,
+    openRoles,
+    filledRoles,
     skills: safeParseJson(row.skills_json, []),
     description: row.description,
     contact: isMine || isMember ? row.contact || "" : "",
@@ -2866,7 +2951,12 @@ async function handleRequest(req, res) {
           return sendJson(res, 403, { ok: false, error: "This user has opted out of TeamForge recommendations." });
         }
 
-        const roleOffered = String(b.roleOffered || "").trim() || (safeParseJson(target.needed_roles_json, [])[0] || "Team Member");
+        const invRoleValues = await getTfAcceptedMemberRoleValues(target.id, target.creator_user_id);
+        const { allRoles: invAllRoles, openRoles: invOpenRoles } = computeTfRoleBreakdown(
+          safeParseJson(target.needed_roles_json, []),
+          invRoleValues
+        );
+        const roleOffered = String(b.roleOffered || "").trim() || invOpenRoles[0] || invAllRoles[0] || "Team Member";
         const message = String(b.message || "").trim().slice(0, 600);
         const contact = String(b.contact || target.contact || "").trim().slice(0, 200);
 

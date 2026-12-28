@@ -7288,6 +7288,27 @@
     renderDashboardTeamForgeStatus();
   }
 
+  function getTfOpenRoles(item, myInvite = null) {
+    const neededRoles = Array.isArray(item?.neededRoles)
+      ? item.neededRoles.map((r) => String(r || "").trim()).filter(Boolean)
+      : [];
+    const filledKeys = new Set();
+    const addRoleValue = (raw) => {
+      String(raw || "")
+        .split(",")
+        .map((r) => r.trim().toLowerCase().replace(/\s+/g, " "))
+        .filter(Boolean)
+        .forEach((key) => filledKeys.add(key));
+    };
+    const membersList = Array.isArray(item?.members) ? item.members : [];
+    membersList.forEach((m) => addRoleValue(m?.role));
+    if (item && !item.isMine && membersList.length === 0) {
+      addRoleValue(item.myRole || myInvite?.roleOffered);
+    }
+    if (filledKeys.size === 0) return neededRoles;
+    return neededRoles.filter((r) => !filledKeys.has(r.toLowerCase().replace(/\s+/g, " ")));
+  }
+
   function createTfTeamDetailCard(item) {
     const st = getTfStatusInfo(item);
     const isExpired = Boolean(item.isExpired || isTfDeadlineExpired(item.deadline));
@@ -7305,6 +7326,7 @@
     const joinedDateStr = !item.isMine ? formatTfDate(item.myJoinedAt || myInvite?.createdAt) : "";
     const deadlineStr = formatTfDeadline(item.deadline);
     const neededRoles = Array.isArray(item.neededRoles) ? item.neededRoles.filter(Boolean) : [];
+    const openRoles = getTfOpenRoles(item, myInvite);
     const skills = Array.isArray(item.skills) ? item.skills.filter(Boolean) : [];
     const showFallbackSelf = !item.isMine && membersList.length === 0;
     const totalRosterCount = 1 + (showFallbackSelf ? 1 : membersList.length);
@@ -7364,9 +7386,9 @@
           <span class="tf-detail-label">Requirements</span>
           <div class="hack-tags">
             ${
-              neededRoles.length
-                ? neededRoles.map((r) => `<span class="tf-role-chip">${escapeHtmlAttr(r)}</span>`).join("")
-                : `<span class="tf-team-muted-chip">No open roles listed</span>`
+              openRoles.length
+                ? openRoles.map((r) => `<span class="tf-role-chip">${escapeHtmlAttr(r)}</span>`).join("")
+                : `<span class="tf-team-muted-chip">${neededRoles.length ? "All required roles filled" : "No open roles listed"}</span>`
             }
           </div>
         </div>
@@ -7630,7 +7652,7 @@
       if (tfState.teamsFilter === "leading" && !item.isMine) return false;
       if (!q) return true;
       const memberHay = (item.members || []).map((m) => `${m.name} ${m.role} ${m.collegeSub || ""}`).join(" ");
-      const hay = `${item.hackathon} ${item.project} ${item.lead} ${(item.neededRoles || []).join(" ")} ${(item.skills || []).join(" ")} ${item.description} ${memberHay}`.toLowerCase();
+      const hay = `${item.hackathon} ${item.project} ${item.lead} ${getTfOpenRoles(item).join(" ")} ${(item.skills || []).join(" ")} ${item.description} ${memberHay}`.toLowerCase();
       return hay.includes(q);
     });
 

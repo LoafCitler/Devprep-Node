@@ -854,9 +854,9 @@
                 </div>
               </div>
               <div class="lf-manage-bar">
-                <span>Your Listings</span>
+                <span>Your Teams</span>
                 <div class="lf-manage-pills">
-                  <span>Create</span>
+                  <span>Create Team</span>
                   <span>Edit Anytime</span>
                   <span>Delete</span>
                 </div>
@@ -885,7 +885,7 @@
               </li>
               <li>
                 <span class="lf-check rose" aria-hidden="true">&#10003;</span>
-                <span>Dedicated Opportunity Listing and Your Listings tabs to stay organized</span>
+                <span>Dedicated Opportunity Listing and Your Teams tabs to stay organized</span>
               </li>
               <li>
                 <span class="lf-check rose" aria-hidden="true">&#10003;</span>
@@ -2956,7 +2956,7 @@
                 </div>
               </div>
 
-              <!-- Four Primary Sections: Opportunity Listing, Your Teams, Your Listings & Team Invites -->
+              <!-- Three Primary Sections: Opportunity Listing, Your Teams & Team Invites -->
               <div class="tf-tabs-row">
                 <div class="opp-section-tabs" role="tablist" aria-label="TeamForge sections">
                   <button type="button" class="opp-tab-btn active" id="tf-tab-listings" role="tab" aria-selected="true">
@@ -2968,11 +2968,6 @@
                     <span>&#129309;</span>
                     <span>Your Teams</span>
                     <span class="opp-tab-count" id="tf-count-teams">0 Teams</span>
-                  </button>
-                  <button type="button" class="opp-tab-btn" id="tf-tab-mine" role="tab" aria-selected="false">
-                    <span>&#128221;</span>
-                    <span>Your Listings</span>
-                    <span class="opp-tab-count" id="tf-count-mine">0 Mine</span>
                   </button>
                   <button type="button" class="opp-tab-btn" id="tf-tab-invites" role="tab" aria-selected="false">
                     <span>&#10024;</span>
@@ -3003,42 +2998,34 @@
                 <div class="opp-grid" id="tf-listings-grid"></div>
               </div>
 
-              <!-- Section 2: Your Teams (Joined & Leading Teams Overview: Members, Requirements & Dates) -->
+              <!-- Section 2: Your Teams (Joined & Leading Teams, Requests & Create Team) -->
               <div id="tf-teams-panel" class="hidden">
-                <div class="opp-toolbar">
-                  <div class="opp-search-box" role="search">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                    <input type="search" id="tf-teams-search-input" name="devprep-yourteams-search" role="searchbox" placeholder="Search your teams by hackathon, project, member, or role..." autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" readonly />
-                  </div>
-                  <div class="opp-cat-pills" id="tf-teams-filter-pills">
-                    <button type="button" class="opp-cat-pill active" data-tf-team-filter="all">All Teams</button>
-                    <button type="button" class="opp-cat-pill" data-tf-team-filter="joined">Joined</button>
-                    <button type="button" class="opp-cat-pill" data-tf-team-filter="leading">Leading</button>
-                  </div>
-                  <span class="opp-result-label" id="tf-teams-label">0 Teams</span>
-                  <button type="button" class="btn-opp-sec" id="tf-teams-refresh-btn" style="flex:0 0 auto;padding:7px 13px;">&#8635; Refresh</button>
-                </div>
-
-                <div class="tf-teams-grid" id="tf-teams-grid"></div>
-              </div>
-
-              <!-- Section 3: Your Listings (Manage, Edit & Create Hackathon Teams Inside Your Listings) -->
-              <div id="tf-mine-panel" class="hidden">
-                <div id="tf-mine-list-wrap">
+                <div id="tf-teams-list-wrap">
                   <div class="opp-toolbar">
-                    <span class="opp-result-label" id="tf-mine-label" style="margin-left:0;">You have 0 active hackathon listings</span>
-                    <button type="button" class="btn-opp-pri" id="tf-mine-new-btn" style="flex:0 0 auto;">+ Create Listing</button>
+                    <div class="opp-search-box" role="search">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                      <input type="search" id="tf-teams-search-input" name="devprep-yourteams-search" role="searchbox" placeholder="Search your teams by hackathon, project, member, or role..." autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" readonly />
+                    </div>
+                    <div class="opp-cat-pills" id="tf-teams-filter-pills">
+                      <button type="button" class="opp-cat-pill active" data-tf-team-filter="all">All Teams</button>
+                      <button type="button" class="opp-cat-pill" data-tf-team-filter="joined">Joined</button>
+                      <button type="button" class="opp-cat-pill" data-tf-team-filter="leading">Leading</button>
+                    </div>
+                    <span class="opp-result-label" id="tf-teams-label">0 Teams</span>
+                    <button type="button" class="btn-opp-sec" id="tf-teams-refresh-btn" style="flex:0 0 auto;padding:7px 13px;">&#8635; Refresh</button>
+                    <button type="button" class="btn-opp-pri" id="tf-teams-new-btn" style="flex:0 0 auto;">+ Create Team</button>
                   </div>
-                  <div class="opp-grid" id="tf-mine-grid"></div>
+
+                  <div class="tf-teams-grid" id="tf-teams-grid"></div>
                 </div>
 
-                <!-- Create / Edit Listing Form (Inside Your Listings) -->
+                <!-- Create / Edit Team Form (Inside Your Teams) -->
                 <div id="tf-create-panel" class="hidden">
                 <div class="tf-create-card">
                   <div class="tf-create-head">
                     <div>
-                      <h2 id="tf-create-heading">Create Hackathon Team Listing</h2>
-                      <p id="tf-create-sub">Post your hackathon squad details so developers, designers, and ML builders can request to join your team.</p>
+                      <h2 id="tf-create-heading">Create Team</h2>
+                      <p id="tf-create-sub">Post your hackathon team details so developers, designers, and ML builders can request to join your squad.</p>
                     </div>
                     <span class="opp-status-pill" id="tf-create-badge">Instant Publish</span>
                   </div>
@@ -3083,7 +3070,7 @@
                     <div class="tf-field">
                       <label for="tf-in-deadline">Last Date / Timeline</label>
                       <input type="date" id="tf-in-deadline" />
-                      <span class="tf-field-hint">Leave blank for Open. Expired listings auto-hide from Opportunity Listing.</span>
+                      <span class="tf-field-hint">Leave blank for Open. Expired teams auto-hide from Opportunity Listing.</span>
                     </div>
 
                     <div class="tf-field tf-span-2">
@@ -3116,15 +3103,15 @@
 
                     <div class="tf-form-actions tf-span-2">
                       <button type="button" class="btn-opp-sec hidden" id="tf-clear-draft-btn">Clear Draft</button>
-                      <button type="button" class="btn-opp-sec" id="tf-cancel-create">Back to Your Listings</button>
-                      <button type="submit" class="btn-opp-pri" id="tf-submit-create">Publish Team Listing &rarr;</button>
+                      <button type="button" class="btn-opp-sec" id="tf-cancel-create">Back to Your Teams</button>
+                      <button type="submit" class="btn-opp-pri" id="tf-submit-create">Create Team &rarr;</button>
                     </div>
                   </form>
                 </div>
               </div>
               </div>
 
-              <!-- Section 4: Team Invites (Received & Sent Invitations) -->
+              <!-- Section 3: Team Invites (Received & Sent Invitations) -->
               <div id="tf-invites-panel" class="hidden">
                 <div class="tf-invites-block">
                   <div class="opp-toolbar">

@@ -6032,22 +6032,17 @@
 
   const tfTabListings = document.getElementById("tf-tab-listings");
   const tfTabTeams = document.getElementById("tf-tab-teams");
-  const tfTabMine = document.getElementById("tf-tab-mine");
   const tfCountListings = document.getElementById("tf-count-listings");
   const tfCountTeams = document.getElementById("tf-count-teams");
-  const tfCountMine = document.getElementById("tf-count-mine");
   const tfListingsPanel = document.getElementById("tf-listings-panel");
   const tfTeamsPanel = document.getElementById("tf-teams-panel");
+  const tfTeamsListWrap = document.getElementById("tf-teams-list-wrap");
   const tfTeamsSearchInput = document.getElementById("tf-teams-search-input");
   const tfTeamsFilterPills = document.getElementById("tf-teams-filter-pills");
   const tfTeamsLabel = document.getElementById("tf-teams-label");
   const tfTeamsRefreshBtn = document.getElementById("tf-teams-refresh-btn");
+  const tfTeamsNewBtn = document.getElementById("tf-teams-new-btn");
   const tfTeamsGrid = document.getElementById("tf-teams-grid");
-  const tfMinePanel = document.getElementById("tf-mine-panel");
-  const tfMineListWrap = document.getElementById("tf-mine-list-wrap");
-  const tfMineLabel = document.getElementById("tf-mine-label");
-  const tfMineNewBtn = document.getElementById("tf-mine-new-btn");
-  const tfMineGrid = document.getElementById("tf-mine-grid");
   const tfCreatePanel = document.getElementById("tf-create-panel");
   const tfCreateHeading = document.getElementById("tf-create-heading");
   const tfCreateSub = document.getElementById("tf-create-sub");
@@ -6591,11 +6586,11 @@
     );
   }
 
-  function switchTeamForgeTab(tabKey, showFormInsideMine = false) {
+  function switchTeamForgeTab(tabKey, showFormInsideTeams = false) {
+    if (tabKey === "mine") tabKey = "teams";
     tfState.activeTab = tabKey;
     const isList = tabKey === "listings";
     const isTeams = tabKey === "teams";
-    const isMine = tabKey === "mine";
     const isInv = tabKey === "invites";
 
     if (tfTabListings) {
@@ -6606,24 +6601,17 @@
       tfTabTeams.classList.toggle("active", isTeams);
       tfTabTeams.setAttribute("aria-selected", String(isTeams));
     }
-    if (tfTabMine) {
-      tfTabMine.classList.toggle("active", isMine);
-      tfTabMine.setAttribute("aria-selected", String(isMine));
-    }
     if (tfTabInvites) {
       tfTabInvites.classList.toggle("active", isInv);
       tfTabInvites.setAttribute("aria-selected", String(isInv));
     }
     if (tfListingsPanel) tfListingsPanel.classList.toggle("hidden", !isList);
     if (tfTeamsPanel) tfTeamsPanel.classList.toggle("hidden", !isTeams);
-    if (tfMinePanel) tfMinePanel.classList.toggle("hidden", !isMine);
     if (tfInvitesPanel) tfInvitesPanel.classList.toggle("hidden", !isInv);
-    if (isMine) {
-      if (tfMineListWrap) tfMineListWrap.classList.toggle("hidden", showFormInsideMine);
-      if (tfCreatePanel) tfCreatePanel.classList.toggle("hidden", !showFormInsideMine);
-    }
     if (isTeams) {
-      renderTeamForgeTeams();
+      if (tfTeamsListWrap) tfTeamsListWrap.classList.toggle("hidden", showFormInsideTeams);
+      if (tfCreatePanel) tfCreatePanel.classList.toggle("hidden", !showFormInsideTeams);
+      if (!showFormInsideTeams) renderTeamForgeTeams();
     }
     if (isInv) {
       renderTeamForgeInvites();
@@ -6631,8 +6619,8 @@
     clearAutofilledSearchInputs();
     try {
       sessionStorage.setItem(TF_TAB_KEY, tabKey);
-      if (isMine && !tfState.editingId) {
-        if (showFormInsideMine) sessionStorage.setItem(TF_CREATE_OPEN_KEY, "1");
+      if (isTeams && !tfState.editingId) {
+        if (showFormInsideTeams) sessionStorage.setItem(TF_CREATE_OPEN_KEY, "1");
         else sessionStorage.removeItem(TF_CREATE_OPEN_KEY);
       }
     } catch (_) {}
@@ -6766,20 +6754,20 @@
     if (tfCreateForm) tfCreateForm.reset();
     if (tfInDeadline) tfInDeadline.min = getTodayIsoDate();
     if (tfRolePicker) tfRolePicker.querySelectorAll(".tf-pick-chip").forEach((c) => c.classList.remove("active"));
-    if (tfCreateHeading) tfCreateHeading.textContent = "Create Hackathon Team Listing";
+    if (tfCreateHeading) tfCreateHeading.textContent = "Create Team";
     if (tfCreateSub) {
       tfCreateSub.textContent =
-        "Post your hackathon squad details so developers, designers, and ML builders can request to join your team.";
+        "Post your hackathon team details so developers, designers, and ML builders can request to join your squad.";
     }
     if (tfCreateBadge) tfCreateBadge.textContent = "Instant Publish";
-    if (tfSubmitCreate) tfSubmitCreate.textContent = "Publish Team Listing →";
+    if (tfSubmitCreate) tfSubmitCreate.textContent = "Create Team →";
     if (tfClearDraftBtn) tfClearDraftBtn.classList.add("hidden");
   }
 
   function openTeamForgeCreate(prefillHackathon) {
     const draft = loadTfCreateDraft();
     resetCreateFormMode({ clearDraft: false });
-    switchTeamForgeTab("mine", true);
+    switchTeamForgeTab("teams", true);
     if (draft) {
       applyTfCreateDraft(draft);
       if (tfInHackathon && !tfInHackathon.value.trim() && prefillHackathon) {
@@ -6800,9 +6788,9 @@
 
   function openTeamForgeEdit(item) {
     tfState.editingId = item.id;
-    switchTeamForgeTab("mine", true);
+    switchTeamForgeTab("teams", true);
     if (tfClearDraftBtn) tfClearDraftBtn.classList.add("hidden");
-    if (tfCreateHeading) tfCreateHeading.textContent = `Edit Listing: ${item.project}`;
+    if (tfCreateHeading) tfCreateHeading.textContent = `Edit Team: ${item.project}`;
     if (tfCreateSub) {
       tfCreateSub.textContent = "Update roles needed, team member count, deadline, or project description anytime.";
     }
@@ -7280,47 +7268,25 @@
       `;
       row.addEventListener("click", () => {
         navigateTo("teamforge");
-        switchTeamForgeTab("mine");
+        switchTeamForgeTab("teams");
       });
       dashTfStatusList.appendChild(row);
     });
   }
 
   function renderTeamForgeMine() {
-    const mine = tfListings.filter((x) => x.isMine);
-    if (tfCountMine) tfCountMine.textContent = `${mine.length} Mine`;
-    if (tfMineNewBtn) tfMineNewBtn.classList.toggle("hidden", mine.length === 0);
-    if (tfMineLabel) {
-      tfMineLabel.textContent = `You have ${mine.length} active hackathon ${mine.length === 1 ? "listing" : "listings"} (edit or delete anytime)`;
-    }
     renderDashboardTeamForgeStatus();
-    if (!tfMineGrid) return;
-
-    tfMineGrid.innerHTML = "";
-    if (mine.length === 0) {
-      tfMineGrid.innerHTML = `
-        <div class="dash-widget tf-empty-card">
-          <span class="tf-empty-ico" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-          </span>
-          <h3>No Hackathon Listings Created Yet</h3>
-          <p>Create your first hackathon team listing so other developers &amp; designers can join your squad.</p>
-          <button type="button" class="btn-opp-pri" id="tf-empty-create-btn">+ Create Your First Listing</button>
-        </div>
-      `;
-      const emptyBtn = document.getElementById("tf-empty-create-btn");
-      if (emptyBtn) emptyBtn.addEventListener("click", () => openTeamForgeCreate(""));
-      return;
-    }
-
-    mine.forEach((item) => tfMineGrid.appendChild(createTfCard(item)));
   }
 
   function createTfTeamDetailCard(item) {
     const st = getTfStatusInfo(item);
+    const isExpired = Boolean(item.isExpired || isTfDeadlineExpired(item.deadline));
     const myInvite = !item.isMine
       ? (tfInvitesState.received || []).find((x) => x.listingId === item.id && x.status === "accepted") || null
       : null;
+    const nonAcceptedReqs = Array.isArray(item.requests)
+      ? item.requests.filter((r) => (r.status || "pending") !== "accepted")
+      : [];
     const membersList = Array.isArray(item.members) ? item.members : [];
     const roleLabel = item.isMine
       ? "Team Lead"
@@ -7342,6 +7308,7 @@
           <span class="tf-team-mode-pill">${escapeHtmlAttr(item.mode || "Online")}</span>
         </div>
         <div class="tf-team-badges">
+          ${item.isMine && isExpired ? `<span class="tf-mine-badge expired">Expired &bull; Hidden</span>` : ""}
           <span class="tf-team-role-pill${item.isMine ? " lead" : " joined"}">${escapeHtmlAttr(roleLabel)}</span>
           <span class="opp-status-pill">${st.joined} / ${st.max} Members</span>
         </div>
@@ -7463,11 +7430,44 @@
         </div>
       </div>
 
+      ${
+        item.isMine && nonAcceptedReqs.length > 0
+          ? `<div class="tf-team-section">
+               <div class="tf-team-section-title">Incoming Squad Requests (${nonAcceptedReqs.length})</div>
+               <div class="tf-team-members-list">
+                 ${nonAcceptedReqs
+                   .map((req) => {
+                     const reqSt = req.status || "pending";
+                     return `
+                       <div class="tf-team-member-row">
+                         <span class="tf-team-member-avatar">${escapeHtmlAttr(getTfInitials(req.applicantName))}</span>
+                         <div class="tf-team-member-meta">
+                           <strong>${escapeHtmlAttr(req.applicantName)} &bull; ${escapeHtmlAttr(req.roleApplied)}</strong>
+                           <span>${escapeHtmlAttr(req.note || "No intro note added")}</span>
+                         </div>
+                         <div class="tf-req-actions">
+                           ${
+                             reqSt === "pending"
+                               ? `<button type="button" class="tf-req-btn accept" data-tf-decision="accept" data-req-id="${req.id}">Accept</button>
+                                  <button type="button" class="tf-req-btn reject" data-tf-decision="reject" data-req-id="${req.id}">Reject</button>`
+                               : `<span class="tf-req-pill ${reqSt}">${reqSt === "accepted" ? "Accepted ✓" : reqSt === "left" ? "Left" : reqSt === "removed" ? "Removed" : "Declined"}</span>`
+                           }
+                         </div>
+                       </div>
+                     `;
+                   })
+                   .join("")}
+               </div>
+             </div>`
+          : ""
+      }
+
       <div class="opp-card-actions tf-team-actions">
         ${
           item.isMine
             ? `<button type="button" class="btn-opp-pri tf-team-rec-btn">Find Matches</button>
-               <button type="button" class="btn-opp-sec tf-team-manage-btn">Manage Listing</button>`
+               <button type="button" class="btn-opp-sec tf-team-manage-btn">Edit</button>
+               <button type="button" class="btn-opp-sec tf-team-del-btn">Delete</button>`
             : `<button type="button" class="btn-opp-sec tf-team-leave-btn">Leave Team</button>`
         }
       </div>
@@ -7557,6 +7557,53 @@
     const manageBtn = card.querySelector(".tf-team-manage-btn");
     if (manageBtn) manageBtn.addEventListener("click", () => openTeamForgeEdit(item));
 
+    card.querySelectorAll("[data-tf-decision]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const reqId = btn.getAttribute("data-req-id");
+        const decision = btn.getAttribute("data-tf-decision");
+        if (!hasAuthSession()) {
+          showToast("Sign in to manage applicant requests.");
+          return;
+        }
+        btn.disabled = true;
+        const res = await apiRequest(
+          `/api/teamforge/${encodeURIComponent(item.id)}/requests/${encodeURIComponent(reqId)}/decision`,
+          { method: "POST", body: { decision } }
+        );
+        if (res.ok && res.data?.listing) {
+          const idx = tfListings.findIndex((x) => x.id === item.id);
+          if (idx !== -1) tfListings[idx] = res.data.listing;
+          saveTfListings();
+          renderTeamForgeListings();
+          showToast(decision === "accept" ? "Teammate accepted into squad ✓" : "Request declined.");
+        } else {
+          btn.disabled = false;
+          showToast(res.data?.error || "Could not update request.");
+        }
+      });
+    });
+
+    const delBtn = card.querySelector(".tf-team-del-btn");
+    if (delBtn) {
+      delBtn.addEventListener("click", async () => {
+        if (!confirm(`Delete team "${item.project}"? This cannot be undone.`)) return;
+        if (hasAuthSession()) {
+          const res = await apiRequest(`/api/teamforge/${encodeURIComponent(item.id)}`, {
+            method: "DELETE",
+          });
+          if (res.status >= 400) {
+            showToast(res.data?.error || "Could not delete team.");
+            return;
+          }
+        }
+        tfListings = tfListings.filter((x) => x.id !== item.id);
+        if (tfState.editingId === item.id) resetCreateFormMode();
+        saveTfListings();
+        renderTeamForgeListings();
+        showToast("Team deleted.");
+      });
+    }
+
     return card;
   }
 
@@ -7596,14 +7643,14 @@
           <h3>${myTeams.length === 0 ? "You Haven't Joined or Created a Team Yet" : "No Matching Teams Found"}</h3>
           <p>${
             myTeams.length === 0
-              ? "Once you join a hackathon squad or publish your own team listing, all members, requirements, and dates will appear here in one place."
+              ? "Once you join a hackathon squad or create your own team, all members, requests, requirements, and dates will appear here in one place."
               : "No teams match your current search or filter. Try switching back to All Teams."
           }</p>
           <div class="tf-empty-actions">
             ${
               myTeams.length === 0
                 ? `<button type="button" class="btn-opp-pri" id="tf-teams-browse-btn">Browse Open Teams</button>
-                   <button type="button" class="btn-opp-sec" id="tf-teams-create-btn">+ Create Team Listing</button>`
+                   <button type="button" class="btn-opp-sec" id="tf-teams-create-btn">+ Create Team</button>`
                 : `<button type="button" class="btn-opp-sec" id="tf-teams-reset-filter-btn">Show All Teams</button>`
             }
           </div>
@@ -7660,7 +7707,6 @@
     if (typeof renderDashboardHome === "function") renderDashboardHome();
     if (filtered.length === 0) {
       const myTeamsCount = tfListings.filter((x) => x.isMine || isTfJoined(x)).length;
-      const mineCount = tfListings.filter((x) => x.isMine).length;
       tfListingsGrid.innerHTML = `
         <div class="tf-empty-card" style="grid-column:1/-1;">
           <div class="tf-empty-ico" aria-hidden="true">
@@ -7669,14 +7715,13 @@
           <h3>${openListings.length === 0 ? "No Open Squads From Other Builders Yet" : "No Matching Team Listings Found"}</h3>
           <p>${
             openListings.length === 0
-              ? "When other students & developers recruit teammates for hackathons, their listings appear here for you to join. Teams you've already joined live in Your Teams."
+              ? "When other students & developers recruit teammates for hackathons, their listings appear here for you to join. Teams you've already joined or created live in Your Teams."
               : "No squads match your current search or role filter. Try switching back to All Roles."
           }</p>
           ${
-            myTeamsCount > 0 || mineCount > 0
+            myTeamsCount > 0
               ? `<div class="tf-empty-actions">
-                   ${myTeamsCount > 0 ? `<button type="button" class="btn-opp-pri" id="tf-go-teams-btn">View Your Teams (${myTeamsCount}) &rarr;</button>` : ""}
-                   ${mineCount > 0 ? `<button type="button" class="btn-opp-sec" id="tf-go-mine-btn">View Your Listings (${mineCount}) &rarr;</button>` : ""}
+                   <button type="button" class="btn-opp-pri" id="tf-go-teams-btn">View Your Teams (${myTeamsCount}) &rarr;</button>
                  </div>`
               : ""
           }
@@ -7684,8 +7729,6 @@
       `;
       const goTeamsBtn = document.getElementById("tf-go-teams-btn");
       if (goTeamsBtn) goTeamsBtn.addEventListener("click", () => switchTeamForgeTab("teams", false));
-      const goMineBtn = document.getElementById("tf-go-mine-btn");
-      if (goMineBtn) goMineBtn.addEventListener("click", () => switchTeamForgeTab("mine", false));
       return;
     }
 
@@ -7715,7 +7758,15 @@
   if (tfTabListings) tfTabListings.addEventListener("click", () => switchTeamForgeTab("listings"));
   if (tfTabTeams) {
     tfTabTeams.addEventListener("click", () => {
-      switchTeamForgeTab("teams");
+      if (tfState.editingId) {
+        resetCreateFormMode({ clearDraft: false });
+        switchTeamForgeTab("teams", false);
+        refreshTeamForgeData();
+        return;
+      }
+      const keepFormOpen = isTfCreateOpen() && Boolean(loadTfCreateDraft());
+      if (!keepFormOpen) saveTfCreateDraft();
+      switchTeamForgeTab("teams", keepFormOpen);
       refreshTeamForgeData();
     });
   }
@@ -7734,18 +7785,6 @@
         tfState.teamsFilter = btn.getAttribute("data-tf-team-filter") || "all";
         renderTeamForgeTeams();
       });
-    });
-  }
-  if (tfTabMine) {
-    tfTabMine.addEventListener("click", () => {
-      if (tfState.editingId) {
-        resetCreateFormMode({ clearDraft: false });
-        switchTeamForgeTab("mine", false);
-        return;
-      }
-      const keepFormOpen = isTfCreateOpen() && Boolean(loadTfCreateDraft());
-      if (!keepFormOpen) saveTfCreateDraft();
-      switchTeamForgeTab("mine", keepFormOpen);
     });
   }
   if (tfTabInvites) {
@@ -7896,7 +7935,7 @@
         tfInvSentGrid.innerHTML = `
           <div class="tf-empty-card">
             <h3>No Sent Invitations Yet</h3>
-            <p>Open <strong>Your Listings</strong> and click <strong>Find Matches</strong> on any squad to invite recommended developers.</p>
+            <p>Open <strong>Your Teams</strong> and click <strong>Find Matches</strong> on any team you lead to invite recommended developers.</p>
           </div>
         `;
       } else {
@@ -8156,7 +8195,7 @@
       if (e.target === tfOptinTipModal) saveTfOptInTipDecision({ enable: false });
     });
   }
-  if (tfMineNewBtn) tfMineNewBtn.addEventListener("click", () => openTeamForgeCreate(""));
+  if (tfTeamsNewBtn) tfTeamsNewBtn.addEventListener("click", () => openTeamForgeCreate(""));
   if (tfClearDraftBtn) {
     tfClearDraftBtn.addEventListener("click", () => {
       resetCreateFormMode({ clearDraft: true });
@@ -8172,7 +8211,7 @@
         saveTfCreateDraft();
       }
       clearTfCreateOpenFlag();
-      switchTeamForgeTab("mine", false);
+      switchTeamForgeTab("teams", false);
     });
   }
 
@@ -8267,7 +8306,7 @@
         }
         saveTfListings();
         resetCreateFormMode();
-        switchTeamForgeTab("mine");
+        switchTeamForgeTab("teams", false);
         renderTeamForgeListings();
         showToast(`"${payload.project}" updated ✓`);
       } else {
@@ -8288,9 +8327,9 @@
         saveTfListings();
         clearTfCreateOpenFlag();
         resetCreateFormMode({ clearDraft: true });
-        switchTeamForgeTab("mine", false);
+        switchTeamForgeTab("teams", false);
         renderTeamForgeListings();
-        showToast(`"${newListing.project}" published to Your Listings ✓`);
+        showToast(`"${newListing.project}" created in Your Teams ✓`);
       }
     });
   }
@@ -8493,7 +8532,7 @@
     if (teamGrid) {
       const topTeams = tfListings.filter((t) => !t.isMine && !isTfJoined(t)).slice(0, 3);
       if (topTeams.length === 0) {
-        teamGrid.innerHTML = `<div class="dt-card"><p class="dt-need">No open squads from other builders yet. Manage yours in TeamForge → Your Listings!</p></div>`;
+        teamGrid.innerHTML = `<div class="dt-card"><p class="dt-need">No open squads from other builders yet. Manage yours in TeamForge → Your Teams!</p></div>`;
       } else {
         teamGrid.innerHTML = topTeams
           .map((t) => {
@@ -9629,12 +9668,12 @@
     try {
       const savedTfTab = sessionStorage.getItem(TF_TAB_KEY);
       const keepCreateOpen = isTfCreateOpen();
-      if (savedTfTab === "mine" && keepCreateOpen) {
+      if ((savedTfTab === "teams" || savedTfTab === "mine") && keepCreateOpen) {
         const draft = loadTfCreateDraft();
         if (draft) applyTfCreateDraft(draft);
-        switchTeamForgeTab("mine", true);
+        switchTeamForgeTab("teams", true);
       } else if (savedTfTab === "mine" || savedTfTab === "invites" || savedTfTab === "listings" || savedTfTab === "teams") {
-        switchTeamForgeTab(savedTfTab, false);
+        switchTeamForgeTab(savedTfTab === "mine" ? "teams" : savedTfTab, false);
       }
       const savedOppTab = sessionStorage.getItem(OPP_TAB_KEY);
       if (savedOppTab === "jobs" || savedOppTab === "hackathons") {

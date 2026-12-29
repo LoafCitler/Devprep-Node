@@ -961,7 +961,7 @@ except Exception as _e:
 }
 
 const PORT = process.env.PORT || 4173;
-const HOST = process.env.HOST || "0.0.0.0";
+const HOST = process.env.HOST || "127.0.0.1";
 const ROOT = __dirname;
 
 const MIME_TYPES = {

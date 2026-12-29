@@ -10173,10 +10173,11 @@
     const ua = navigator.userAgent || "";
     const isIOS = /iPhone|iPad|iPod/i.test(ua);
     const isAndroid = /Android/i.test(ua);
+    const safeOrigin = escapeHtmlAttr(window.location.origin);
     const stepsHtml = isIOS
       ? `
         <div class="pwa-guide-steps">
-          <div class="pwa-guide-step"><strong>1. Open in Safari</strong>Make sure you opened <code>${window.location.origin}</code> in Safari (not inside WhatsApp/Instagram).</div>
+          <div class="pwa-guide-step"><strong>1. Open in Safari</strong>Make sure you opened <code>${safeOrigin}</code> in Safari (not inside WhatsApp/Instagram).</div>
           <div class="pwa-guide-step"><strong>2. Tap Share &uarr;</strong>Tap the <strong>Share</strong> icon at the bottom of Safari.</div>
           <div class="pwa-guide-step"><strong>3. Add to Home Screen</strong>Scroll down and tap <strong>Add to Home Screen</strong> &rarr; <strong>Add</strong>.</div>
         </div>`
@@ -10190,7 +10191,7 @@
         : `
         <div class="pwa-guide-steps">
           <div class="pwa-guide-step"><strong>Desktop Chrome / Edge</strong>Click the <strong>Install</strong> icon inside the browser address bar (right side) or open <strong>Menu &#8942; &rarr; Cast, save, and share &rarr; Install DevPrep</strong>.</div>
-          <div class="pwa-guide-step"><strong>Android / iPhone</strong>Open <code>${window.location.origin}</code> in Android Chrome (<strong>&#8942; &rarr; Add to Home screen / Install app</strong>) or iPhone Safari (<strong>Share &rarr; Add to Home Screen</strong>).</div>
+          <div class="pwa-guide-step"><strong>Android / iPhone</strong>Open <code>${safeOrigin}</code> in Android Chrome (<strong>&#8942; &rarr; Add to Home screen / Install app</strong>) or iPhone Safari (<strong>Share &rarr; Add to Home Screen</strong>).</div>
         </div>`;
     pwaGuideBody.innerHTML = stepsHtml;
     syncPwaInstallVisibility();

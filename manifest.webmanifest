@@ -6,7 +6,6 @@
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "standalone"],
   "orientation": "any",
   "background_color": "#09090b",
   "theme_color": "#09090b",
@@ -43,28 +42,28 @@
       "short_name": "SkillPath",
       "description": "Open AI Career Mentor & Roadmap",
       "url": "/skillpath",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Coding Arena",
       "short_name": "Practice",
       "description": "Solve DSA problems in the IDE",
       "url": "/coding-arena/practice",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "AI Mock Interview",
       "short_name": "Interview",
       "description": "Practice technical & HR interviews",
       "url": "/coding-arena/ai-interview",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Opportunities",
       "short_name": "Hackathons",
       "description": "Browse live hackathons & internships",
       "url": "/opportunities",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

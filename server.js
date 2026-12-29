@@ -961,6 +961,7 @@ except Exception as _e:
 }
 
 const PORT = process.env.PORT || 4173;
+const HOST = process.env.HOST || "0.0.0.0";
 const ROOT = __dirname;
 
 const MIME_TYPES = {
@@ -968,6 +969,7 @@ const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -4532,9 +4534,9 @@ async function handleRequest(req, res) {
     const cacheControl =
       baseName === "favicon.svg"
         ? "public, max-age=31536000, immutable"
-        : ext === ".html"
+        : baseName === "sw.js" || ext === ".html"
           ? "no-cache"
-          : [".css", ".js", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico"].includes(ext)
+          : [".css", ".js", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".webmanifest"].includes(ext)
             ? "public, max-age=0, must-revalidate"
             : "no-cache";
 
@@ -4568,6 +4570,9 @@ async function handleRequest(req, res) {
         ETag: etag,
         "X-Content-Type-Options": "nosniff",
       };
+      if (baseName === "sw.js") {
+        headers["Service-Worker-Allowed"] = "/";
+      }
       const compressible = [".html", ".css", ".js", ".svg", ".json"].includes(ext) && data.length >= 1024;
       const acceptEnc = String(req.headers["accept-encoding"] || "");
       if (compressible && acceptEnc.includes("br")) {
@@ -4607,7 +4612,7 @@ const server = http.createServer(safeHandleRequest);
 server.handleRequest = safeHandleRequest;
 
 if (require.main === module) {
-  server.listen(PORT, "127.0.0.1", () => {
+  server.listen(PORT, HOST, () => {
     console.log(`DevPrep server running at http://localhost:${PORT}`);
   });
 }

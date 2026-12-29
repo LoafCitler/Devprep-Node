@@ -16,7 +16,11 @@ const PUBLIC_FILES = [
   "opportunities-data.js",
   "interview-app.js",
   "favicon.svg",
+  "manifest.webmanifest",
+  "sw.js",
 ];
+
+const PUBLIC_DIRS = ["icons"];
 
 const VERSIONED_ASSETS = [
   "styles.css",
@@ -28,6 +32,13 @@ const VERSIONED_ASSETS = [
 
 fs.rmSync(OUT_DIR, { recursive: true, force: true });
 fs.mkdirSync(OUT_DIR, { recursive: true });
+
+for (const dir of PUBLIC_DIRS) {
+  const srcDir = path.join(ROOT, dir);
+  if (fs.existsSync(srcDir)) {
+    fs.cpSync(srcDir, path.join(OUT_DIR, dir), { recursive: true });
+  }
+}
 
 const hashes = {};
 for (const file of PUBLIC_FILES) {

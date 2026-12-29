@@ -4,9 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DevPrep — Code. Compete. Build. Together.</title>
+  <meta name="theme-color" content="#09090b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DevPrep" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="shortcut icon" href="/favicon.svg" />
-  <link rel="apple-touch-icon" href="/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -43,6 +50,10 @@
           <span class="status-dot"></span>
           <span id="status-pill-text">Free Access Active</span>
         </span>
+        <button type="button" class="btn-pwa-install" id="pwa-install-btn" aria-label="Install DevPrep App" title="Install DevPrep App">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>Install App</span>
+        </button>
         <button type="button" class="dash-icon-pill nav-theme-btn" id="nav-theme-toggle" aria-label="Toggle dark mode" aria-pressed="false" title="Toggle Dark Mode">
           <svg class="theme-ico-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
           <svg class="theme-ico-sun hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line></svg>
@@ -54,24 +65,30 @@
         <button type="button" class="btn-outline-sm hidden" id="nav-logout-btn">Reset / Lock</button>
       </div>
 
-      <!-- Mobile Hamburger Button -->
-      <button
-        type="button"
-        class="mobile-menu-toggle"
-        id="mobile-menu-toggle"
-        aria-label="Open menu"
-        aria-expanded="false"
-      >
+      <!-- Mobile Right Actions & Hamburger Button -->
+      <div class="mobile-header-actions">
+        <button type="button" class="btn-pwa-install mobile-header-pwa-btn" id="mobile-header-pwa-btn" aria-label="Install DevPrep App" title="Install DevPrep App">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>Install</span>
+        </button>
+        <button
+          type="button"
+          class="mobile-menu-toggle"
+          id="mobile-menu-toggle"
+          aria-label="Open menu"
+          aria-expanded="false"
+        >
         <svg class="icon-menu" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <line x1="3" y1="6" x2="21" y2="6"></line>
           <line x1="3" y1="12" x2="21" y2="12"></line>
           <line x1="3" y1="18" x2="21" y2="18"></line>
         </svg>
-        <svg class="icon-close hidden" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-      </button>
+          <svg class="icon-close hidden" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
     </div>
 
     <!-- Mobile Navigation Drawer -->
@@ -88,6 +105,10 @@
           <button type="button" class="mobile-nav-link" data-scroll-target="landing-teamforge">TeamForge</button>
         </nav>
         <div class="mobile-drawer-actions">
+          <button type="button" class="btn-mobile-login mobile-pwa-install" id="mobile-pwa-install-btn" aria-label="Install DevPrep App">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Install App</span>
+          </button>
           <button type="button" class="btn-mobile-login mobile-theme-btn" id="mobile-theme-toggle" aria-label="Toggle dark mode" aria-pressed="false">
             <svg class="theme-ico-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
             <svg class="theme-ico-sun hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line></svg>
@@ -1340,6 +1361,10 @@
                 <span id="dash-top-name">Developer</span>
               </button>
               <button type="button" class="dash-signout-btn" id="dash-top-logout">Log out</button>
+              <button type="button" class="btn-pwa-install" id="dash-pwa-install-btn" aria-label="Install DevPrep App" title="Install DevPrep App">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                <span>Install App</span>
+              </button>
             </div>
           </header>
 
@@ -2395,21 +2420,10 @@
                     </div>
                   </div>
 
-                  <div class="pg-ai-actions-grid" id="pg-ai-actions">
-                    <button type="button" class="pg-ai-action-chip" data-pg-ai="Explain Code">Explain Code</button>
-                    <button type="button" class="pg-ai-action-chip" data-pg-ai="Debug Code">Debug Code</button>
-                    <button type="button" class="pg-ai-action-chip" data-pg-ai="Optimize Code">Optimize Code</button>
-                    <button type="button" class="pg-ai-action-chip" data-pg-ai="Give Hints">Give Hints</button>
-                    <button type="button" class="pg-ai-action-chip" data-pg-ai="Explain Time Complexity">Time Complexity</button>
-                    <button type="button" class="pg-ai-action-chip" data-pg-ai="Explain Space Complexity">Space Complexity</button>
-                    <button type="button" class="pg-ai-action-chip" data-pg-ai="Generate Test Cases">Generate Test Cases</button>
-                    <button type="button" class="pg-ai-action-chip" data-pg-ai="Explain Compilation Errors">Explain Compile Error</button>
-                  </div>
-
                   <div class="pg-ai-chat-log" id="pg-ai-chat-log"></div>
 
                   <form class="sp-chat-form" id="pg-ai-form" style="padding:10px;border-top:1px solid var(--border-subtle);">
-                    <input type="text" id="pg-ai-input" placeholder="Ask follow-up about your code..." required />
+                    <input type="text" id="pg-ai-input" placeholder="Ask AI about your code or errors..." required />
                     <button type="button" class="btn-chat-stop hidden" id="pg-ai-stop-btn">&#9632; Stop</button>
                     <button type="submit" id="pg-ai-send-btn">Ask &rarr;</button>
                   </form>
@@ -3859,6 +3873,24 @@
           <button type="button" class="btn-opp-sec" id="tf-optin-tip-later" style="flex:0 0 auto;padding:8px 14px;">Maybe Later</button>
           <button type="button" class="btn-opp-sec" id="tf-optin-tip-profile" style="flex:0 0 auto;padding:8px 14px;">Enable &amp; Add Skills</button>
           <button type="button" class="btn-opp-pri" id="tf-optin-tip-enable" style="flex:0 0 auto;padding:8px 16px;">Enable Recommendations &#10003;</button>
+        </div>
+      </div>
+    </div>
+    <!-- PWA Install Guide Modal (Shown when native prompt isn't auto-triggered) -->
+    <div class="opp-modal-backdrop hidden" id="pwa-guide-modal" role="dialog" aria-modal="true" aria-labelledby="pwa-guide-title">
+      <div class="opp-modal-card pwa-guide-card">
+        <div class="opp-modal-head">
+          <div>
+            <span class="opp-status-pill">Mobile &amp; Desktop App</span>
+            <h2 id="pwa-guide-title">Install DevPrep App</h2>
+            <p>Add DevPrep to your Home Screen for a full-screen native app experience.</p>
+          </div>
+          <button type="button" class="opp-modal-close" id="pwa-guide-close" aria-label="Close install guide">&times;</button>
+        </div>
+        <div class="opp-modal-body" id="pwa-guide-body"></div>
+        <div class="opp-modal-foot">
+          <button type="button" class="btn-opp-sec" id="pwa-guide-dismiss">Close</button>
+          <button type="button" class="btn-opp-pri hidden" id="pwa-guide-native-btn">Install Now &darr;</button>
         </div>
       </div>
     </div>

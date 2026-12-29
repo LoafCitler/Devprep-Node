@@ -1,0 +1,70 @@
+{
+  "id": "/",
+  "name": "DevPrep — Code. Compete. Build. Together.",
+  "short_name": "DevPrep",
+  "description": "All-in-one student developer platform with SkillPath AI mentor, Coding Arena, Contests, AI Mock Interview, Opportunities, and TeamForge.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "categories": ["education", "developer", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "SkillPath AI",
+      "short_name": "SkillPath",
+      "description": "Open AI Career Mentor & Roadmap",
+      "url": "/skillpath",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Coding Arena",
+      "short_name": "Practice",
+      "description": "Solve DSA problems in the IDE",
+      "url": "/coding-arena/practice",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "AI Mock Interview",
+      "short_name": "Interview",
+      "description": "Practice technical & HR interviews",
+      "url": "/coding-arena/ai-interview",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Opportunities",
+      "short_name": "Hackathons",
+      "description": "Browse live hackathons & internships",
+      "url": "/opportunities",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

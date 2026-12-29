@@ -5152,32 +5152,6 @@ body.in-dashboard .site-header {
   color: #64748b;
 }
 
-.pg-ai-actions-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-  padding: 8px 10px;
-  border-bottom: 1px solid #cdd6e1;
-  background: #f8fafc;
-}
-
-.pg-ai-action-chip {
-  padding: 5px 7px;
-  border-radius: 7px;
-  border: 1px solid #becad9;
-  background: #ffffff;
-  color: #0f172a;
-  font-size: 11px;
-  font-weight: 600;
-  text-align: center;
-}
-
-.pg-ai-action-chip:hover {
-  background: #0f172a;
-  color: #ffffff;
-  border-color: #0f172a;
-}
-
 .pg-ai-chat-log {
   flex: 1;
   overflow-y: auto;
@@ -7711,14 +7685,12 @@ body.dark-mode .pg-ai-sidebar {
 }
 
 body.dark-mode .pg-console-header,
-body.dark-mode .pg-ai-actions-grid,
 body.dark-mode .pg-prog-badge,
 body.dark-mode .pg-ws-item,
 body.dark-mode .pg-chal-card,
 body.dark-mode .pg-file-tab,
 body.dark-mode .pg-mini-btn,
 body.dark-mode .pg-ws-tab,
-body.dark-mode .pg-ai-action-chip,
 body.dark-mode .pg-ai-copy-btn,
 body.dark-mode .pg-stdin-textarea {
   background: #18181b;
@@ -7727,8 +7699,7 @@ body.dark-mode .pg-stdin-textarea {
 }
 
 body.dark-mode .pg-file-tab.active,
-body.dark-mode .pg-ws-tab.active,
-body.dark-mode .pg-ai-action-chip:hover {
+body.dark-mode .pg-ws-tab.active {
   background: #ffffff;
   color: #000000;
   border-color: #ffffff;
@@ -7743,8 +7714,7 @@ body.dark-mode .pg-ws-item-top strong {
 body.dark-mode .pg-ws-head,
 body.dark-mode .pg-ws-tabs,
 body.dark-mode .pg-console-header,
-body.dark-mode .pg-ai-head,
-body.dark-mode .pg-ai-actions-grid {
+body.dark-mode .pg-ai-head {
   border-color: #27272a;
 }
 
@@ -10346,8 +10316,6 @@ body.in-dashboard:not(.dark-mode) :where(
   .pg-console-header,
   .pg-stdin-textarea,
   .pg-ai-head,
-  .pg-ai-actions-grid,
-  .pg-ai-action-chip,
   .pg-ai-copy-btn,
   .pg-mini-btn,
   .pg-prog-badge,
@@ -10599,7 +10567,6 @@ body.in-dashboard:not(.dark-mode) .dash-right-col .dash-widget:not(:last-child):
 }
 
 .pg-ai-head span,
-.pg-ai-action-chip,
 .pg-metrics-chip,
 .pg-status-chip,
 .pg-ws-item-meta {
@@ -12745,5 +12712,129 @@ body.dark-mode .tf-share-contact-wrap {
   .tf-share-check-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* PWA Install Button */
+.btn-pwa-install {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  color: #09090b;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.btn-pwa-install:hover {
+  background: #f4f4f5;
+  border-color: #a1a1aa;
+}
+
+.btn-pwa-install.hidden {
+  display: none;
+}
+
+body.dark-mode .btn-pwa-install {
+  background: #18181b;
+  border-color: #3f3f46;
+  color: #fafafa;
+}
+
+body.dark-mode .btn-pwa-install:hover {
+  background: #27272a;
+  border-color: #52525b;
+}
+
+@media (max-width: 640px) {
+  .btn-pwa-install span {
+    display: none;
+  }
+
+  .btn-pwa-install {
+    padding: 0 9px;
+  }
+
+  .mobile-header-pwa-btn span {
+    display: inline;
+  }
+
+  .mobile-header-pwa-btn {
+    height: 36px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}
+
+.mobile-header-actions {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 920px) {
+  .mobile-header-actions {
+    display: inline-flex;
+  }
+}
+
+.mobile-pwa-install {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  background: #09090b;
+  color: #ffffff;
+  border-color: #09090b;
+}
+
+.mobile-pwa-install.hidden {
+  display: none;
+}
+
+body.dark-mode .mobile-pwa-install {
+  background: #fafafa;
+  color: #09090b;
+  border-color: #fafafa;
+}
+
+.pwa-guide-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.pwa-guide-step {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #e4e4e7;
+  background: #f8fafc;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.pwa-guide-step strong {
+  display: block;
+  margin-bottom: 2px;
+  color: #09090b;
+}
+
+body.dark-mode .pwa-guide-step {
+  background: #18181b;
+  border-color: #27272a;
+  color: #d4d4d8;
+}
+
+body.dark-mode .pwa-guide-step strong {
+  color: #fafafa;
 }
 

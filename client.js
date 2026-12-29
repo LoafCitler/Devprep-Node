@@ -5379,7 +5379,7 @@
     renderPgWorkspaceList();
     syncPgThemeLabel();
     if (pgAiChatLog && !pgAiChatLog.children.length) {
-      appendPgAiBubble("agent", "Hi! I can inspect your active editor code and compiler errors. Pick any of the 8 quick actions above or ask a question below.");
+      appendPgAiBubble("agent", "Hi! I can inspect your active editor code and compiler errors. Ask any question below.");
     }
     loadMonacoViaCdn();
   }
@@ -5564,15 +5564,9 @@
     pgAiClearBtn.addEventListener("click", () => {
       pgState.aiHistory = [];
       pgAiChatLog.innerHTML = "";
-      appendPgAiBubble("agent", "Chat cleared! Click any action button or ask about your code.");
+      appendPgAiBubble("agent", "Chat cleared! Ask any question about your code or errors.");
     });
   }
-  document.querySelectorAll("[data-pg-ai]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const action = btn.getAttribute("data-pg-ai") || "Explain Code";
-      askPgAiAssistant(`Please perform "${action}" on my current editor code.`, action);
-    });
-  });
   if (pgAiStopBtn) pgAiStopBtn.addEventListener("click", () => stopChatJob("pg-ai"));
   if (pgAiForm) {
     pgAiForm.addEventListener("submit", (e) => {
@@ -10138,4 +10132,128 @@
     showView("home", { syncHistory: false });
   }
   restoreSessionFromServer();
+
+  // PWA Service Worker & App Install prompt (desktop + mobile + cross-browser guide)
+  let deferredPwaPrompt = null;
+  const pwaInstallBtns = [
+    document.getElementById("pwa-install-btn"),
+    document.getElementById("mobile-header-pwa-btn"),
+    document.getElementById("mobile-pwa-install-btn"),
+    document.getElementById("dash-pwa-install-btn"),
+  ].filter(Boolean);
+  const pwaGuideModal = document.getElementById("pwa-guide-modal");
+  const pwaGuideBody = document.getElementById("pwa-guide-body");
+  const pwaGuideClose = document.getElementById("pwa-guide-close");
+  const pwaGuideDismiss = document.getElementById("pwa-guide-dismiss");
+  const pwaGuideNativeBtn = document.getElementById("pwa-guide-native-btn");
+
+  function isPwaStandalone() {
+    return (
+      Boolean(window.matchMedia?.("(display-mode: standalone)")?.matches) ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function syncPwaInstallVisibility() {
+    const hide = isPwaStandalone();
+    pwaInstallBtns.forEach((btn) => {
+      btn.classList.toggle("hidden", hide);
+    });
+    if (pwaGuideNativeBtn) {
+      pwaGuideNativeBtn.classList.toggle("hidden", !deferredPwaPrompt || hide);
+    }
+  }
+
+  function closePwaGuideModal() {
+    if (pwaGuideModal) pwaGuideModal.classList.add("hidden");
+  }
+
+  function openPwaGuideModal() {
+    if (!pwaGuideModal || !pwaGuideBody) return;
+    const ua = navigator.userAgent || "";
+    const isIOS = /iPhone|iPad|iPod/i.test(ua);
+    const isAndroid = /Android/i.test(ua);
+    const stepsHtml = isIOS
+      ? `
+        <div class="pwa-guide-steps">
+          <div class="pwa-guide-step"><strong>1. Open in Safari</strong>Make sure you opened <code>${window.location.origin}</code> in Safari (not inside WhatsApp/Instagram).</div>
+          <div class="pwa-guide-step"><strong>2. Tap Share &uarr;</strong>Tap the <strong>Share</strong> icon at the bottom of Safari.</div>
+          <div class="pwa-guide-step"><strong>3. Add to Home Screen</strong>Scroll down and tap <strong>Add to Home Screen</strong> &rarr; <strong>Add</strong>.</div>
+        </div>`
+      : isAndroid
+        ? `
+        <div class="pwa-guide-steps">
+          <div class="pwa-guide-step"><strong>1. Open in Google Chrome</strong>If you opened this link inside WhatsApp/Telegram, tap <strong>&#8942;</strong> &rarr; <strong>Open in Chrome</strong> first.</div>
+          <div class="pwa-guide-step"><strong>2. Tap Chrome Menu (&#8942;)</strong>Tap the 3-dot menu at the top-right of Chrome.</div>
+          <div class="pwa-guide-step"><strong>3. Tap Add to Home screen &rarr; Install</strong>Select <strong>Add to Home screen</strong> (or <strong>Install app</strong>) &rarr; tap <strong>Install</strong>.</div>
+        </div>`
+        : `
+        <div class="pwa-guide-steps">
+          <div class="pwa-guide-step"><strong>Desktop Chrome / Edge</strong>Click the <strong>Install</strong> icon inside the browser address bar (right side) or open <strong>Menu &#8942; &rarr; Cast, save, and share &rarr; Install DevPrep</strong>.</div>
+          <div class="pwa-guide-step"><strong>Android / iPhone</strong>Open <code>${window.location.origin}</code> in Android Chrome (<strong>&#8942; &rarr; Add to Home screen / Install app</strong>) or iPhone Safari (<strong>Share &rarr; Add to Home Screen</strong>).</div>
+        </div>`;
+    pwaGuideBody.innerHTML = stepsHtml;
+    syncPwaInstallVisibility();
+    pwaGuideModal.classList.remove("hidden");
+  }
+
+  async function triggerPwaInstall() {
+    if (deferredPwaPrompt) {
+      deferredPwaPrompt.prompt();
+      try {
+        const choice = await deferredPwaPrompt.userChoice;
+        if (choice?.outcome === "accepted") {
+          deferredPwaPrompt = null;
+          closePwaGuideModal();
+          syncPwaInstallVisibility();
+          return;
+        }
+      } catch (_) {}
+      deferredPwaPrompt = null;
+      syncPwaInstallVisibility();
+      return;
+    }
+    openPwaGuideModal();
+  }
+
+  if (pwaGuideClose) pwaGuideClose.addEventListener("click", closePwaGuideModal);
+  if (pwaGuideDismiss) pwaGuideDismiss.addEventListener("click", closePwaGuideModal);
+  if (pwaGuideNativeBtn) pwaGuideNativeBtn.addEventListener("click", triggerPwaInstall);
+  if (pwaGuideModal) {
+    pwaGuideModal.addEventListener("click", (e) => {
+      if (e.target === pwaGuideModal) closePwaGuideModal();
+    });
+  }
+
+  syncPwaInstallVisibility();
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredPwaPrompt = e;
+    syncPwaInstallVisibility();
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredPwaPrompt = null;
+    closePwaGuideModal();
+    syncPwaInstallVisibility();
+    showToast("DevPrep app installed!");
+  });
+
+  pwaInstallBtns.forEach((btn) => {
+    btn.addEventListener("click", triggerPwaInstall);
+  });
+
+  window.addEventListener("offline", () => {
+    showToast("You are offline — cached pages remain available.");
+  });
+  window.addEventListener("online", () => {
+    showToast("Back online.");
+  });
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    });
+  }
 })();

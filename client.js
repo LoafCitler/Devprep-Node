@@ -165,6 +165,7 @@
   const authCollegeInput = document.getElementById("auth-college");
   const authEmailInput = document.getElementById("auth-email");
   const authPasswordInput = document.getElementById("auth-password");
+  const rememberMeInput = document.getElementById("remember-me");
   const togglePasswordBtn = document.getElementById("toggle-password-btn");
   const forgotPasswordBtn = document.getElementById("forgot-password-btn");
   const socialGithubBtn = document.getElementById("social-github-btn");
@@ -188,6 +189,7 @@
   const toastBanner = document.getElementById("toast-banner");
   const toastMessage = document.getElementById("toast-message");
   const AUTH_TOKEN_KEY = "devprep_auth_token";
+  const SESSION_HINT_KEY = "devprep_session_hint";
   let authToken = (() => {
     try {
       return localStorage.getItem(AUTH_TOKEN_KEY) || "";
@@ -202,6 +204,38 @@
       if (authToken) localStorage.setItem(AUTH_TOKEN_KEY, authToken);
       else localStorage.removeItem(AUTH_TOKEN_KEY);
     } catch (_) {}
+  }
+
+  // Non-sensitive UI flag indicating the browser holds an HttpOnly session cookie,
+  // used only to avoid flashing the landing page during reload while verifying with the server.
+  function saveSessionHint(persistent = true) {
+    try {
+      if (persistent) {
+        localStorage.setItem(SESSION_HINT_KEY, "1");
+        sessionStorage.removeItem(SESSION_HINT_KEY);
+      } else {
+        localStorage.removeItem(SESSION_HINT_KEY);
+        sessionStorage.setItem(SESSION_HINT_KEY, "1");
+      }
+    } catch (_) {}
+  }
+
+  function clearSessionHint() {
+    try {
+      localStorage.removeItem(SESSION_HINT_KEY);
+      sessionStorage.removeItem(SESSION_HINT_KEY);
+    } catch (_) {}
+  }
+
+  function hasSessionHint() {
+    try {
+      return (
+        localStorage.getItem(SESSION_HINT_KEY) === "1" ||
+        sessionStorage.getItem(SESSION_HINT_KEY) === "1"
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   function hasAuthSession() {
@@ -574,9 +608,10 @@
     closeMobileDrawer();
     hideTopLoginPopup();
     if (!hasAuthSession()) {
-      const res = await apiRequest("/api/auth/demo", { method: "POST", body: {} });
-      if (res.ok && res.data?.token) {
-        saveAuthToken(res.data.token);
+      const res = await apiRequest("/api/auth/demo", { method: "POST", body: { rememberMe: true } });
+      if (res.ok && res.data?.bootstrap) {
+        saveAuthToken("");
+        saveSessionHint(true);
         applyBootstrapData(res.data.bootstrap);
         showToast("Free Access Activated! Welcome to your DevPrep Home.");
         showView(destination);
@@ -591,10 +626,14 @@
 
   function lockOrSignOut() {
     closeMobileDrawer();
-    if (hasAuthSession()) {
+    if (hasAuthSession() || hasSessionHint()) {
       apiRequest("/api/auth/logout", { method: "POST" });
-      saveAuthToken("");
     }
+    saveAuthToken("");
+    clearSessionHint();
+    try {
+      sessionStorage.removeItem(LAST_VIEW_KEY);
+    } catch (_) {}
     state.isFreeUnlocked = false;
     state.user = null;
     state.pendingSection = null;
@@ -829,9 +868,10 @@
   if (oauthDemoFallbackEl) {
     oauthDemoFallbackEl.addEventListener("click", async () => {
       hideOAuthBanner();
-      const res = await apiRequest("/api/auth/demo", { method: "POST", body: {} });
-      if (res.ok && res.data?.token) {
-        saveAuthToken(res.data.token);
+      const res = await apiRequest("/api/auth/demo", { method: "POST", body: { rememberMe: true } });
+      if (res.ok && res.data?.bootstrap) {
+        saveAuthToken("");
+        saveSessionHint(true);
         applyBootstrapData(res.data.bootstrap);
         const destination = state.pendingSection || "dashboard";
         state.pendingSection = null;
@@ -895,11 +935,12 @@
       enteredName || (email.includes("@") ? email.split("@")[0] : "Developer");
 
     if (authSubmitBtn) authSubmitBtn.disabled = true;
+    const rememberMe = rememberMeInput ? rememberMeInput.checked : true;
     const endpoint = authMode === "signup" ? "/api/auth/signup" : "/api/auth/login";
     const payload =
       authMode === "signup"
-        ? { name: displayName, email, password, college }
-        : { email, password };
+        ? { name: displayName, email, password, college, rememberMe }
+        : { email, password, rememberMe };
     const res = await apiRequest(endpoint, { method: "POST", body: payload });
     if (authSubmitBtn) authSubmitBtn.disabled = false;
 
@@ -908,8 +949,10 @@
       return;
     }
 
-    if (res.ok && res.data?.token) {
-      saveAuthToken(res.data.token);
+    if (res.ok && res.data?.bootstrap) {
+      // Session credential is stored securely in the HttpOnly dp_session cookie.
+      saveAuthToken("");
+      saveSessionHint(res.data.persistent !== false);
       applyBootstrapData(res.data.bootstrap);
       const destination = state.pendingSection || "dashboard";
       state.pendingSection = null;
@@ -9893,19 +9936,18 @@
       return;
     }
 
-    if (!authToken && !(oauthCallbackResult && oauthCallbackResult.ok) && !(initialRouteView && DASH_PANELS.has(initialRouteView))) {
-      if (initialRouteView === "login") {
-        openLoginPage();
-      } else if (initialRouteView) {
-        showView("home", { syncHistory: false });
-        navigateTo(initialRouteView);
-      } else {
-        showView("home", { syncHistory: false });
-      }
+    if (window.location.protocol === "file:") {
+      if (initialRouteView === "login") openLoginPage();
+      else showView("home", { syncHistory: false });
       return;
     }
-    const res = await apiRequest("/api/bootstrap");
-    if (res.ok && res.data?.bootstrap) {
+
+    // Always verify session with the server so HttpOnly cookie sessions (including Google/GitHub
+    // OAuth and Remember-Me logins) auto-login even when localStorage/sessionStorage are empty.
+    const res = await apiRequest("/api/auth/session");
+    if (res.ok && res.data?.authenticated && res.data?.bootstrap) {
+      saveAuthToken("");
+      saveSessionHint(res.data.persistent !== false);
       applyBootstrapData(res.data.bootstrap);
       restorePersistedSubTabs();
       if (oauthCallbackResult?.ok) {
@@ -9916,10 +9958,17 @@
       } else {
         showView("dashboard", { syncHistory: false });
       }
-    } else if (res.status === 401) {
+    } else if (res.ok && res.data?.authenticated === false) {
       saveAuthToken("");
-      showView("home", { syncHistory: false });
-      if (initialRouteView && initialRouteView !== "home") navigateTo(initialRouteView);
+      clearSessionHint();
+      if (initialRouteView === "login") {
+        openLoginPage();
+      } else if (initialRouteView && initialRouteView !== "home") {
+        showView("home", { syncHistory: false });
+        navigateTo(initialRouteView);
+      } else {
+        showView("home", { syncHistory: false });
+      }
     } else {
       showView("home", { syncHistory: false });
     }
@@ -10126,9 +10175,10 @@
   updateNotifBadges();
   renderDashboardHome();
   // Avoid flashing the homepage when reloading an authenticated page
-  if (authToken && initialRouteView && DASH_PANELS.has(initialRouteView)) {
+  const likelySignedIn = Boolean(authToken) || hasSessionHint();
+  if (likelySignedIn && initialRouteView && DASH_PANELS.has(initialRouteView)) {
     showView(initialRouteView, { syncHistory: false });
-  } else if (!authToken) {
+  } else if (!likelySignedIn) {
     showView("home", { syncHistory: false });
   }
   restoreSessionFromServer();

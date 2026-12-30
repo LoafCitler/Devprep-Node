@@ -57,6 +57,23 @@ const SESSION_COOKIE_NAME = "dp_session";
 const SESSION_TTL_DAYS = Math.max(1, Number(process.env.SESSION_TTL_DAYS || 30));
 const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
 const SESSION_MAX_AGE_SEC = SESSION_TTL_DAYS * 24 * 60 * 60;
+const EPHEMERAL_SESSION_PREFIX = "tmp_";
+const EPHEMERAL_SESSION_TTL_HOURS = Math.max(1, Number(process.env.EPHEMERAL_SESSION_TTL_HOURS || 24));
+const EPHEMERAL_SESSION_TTL_MS = EPHEMERAL_SESSION_TTL_HOURS * 60 * 60 * 1000;
+const SESSION_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+function isEphemeralSessionToken(token) {
+  return String(token || "").startsWith(EPHEMERAL_SESSION_PREFIX);
+}
+
+function parseSessionTimestampMs(raw) {
+  const createdRaw = String(raw || "").trim();
+  if (!createdRaw) return NaN;
+  const norm = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(createdRaw)
+    ? createdRaw.replace(" ", "T") + "Z"
+    : createdRaw;
+  return Date.parse(norm);
+}
 
 function parseCookies(req) {
   const raw = String(req.headers.cookie || "");
@@ -80,17 +97,38 @@ function parseCookies(req) {
 
 function isHttpsRequest(req) {
   const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
-  return proto === "https" || Boolean(process.env.VERCEL);
+  return (
+    proto === "https" ||
+    Boolean(req.socket?.encrypted) ||
+    (Boolean(process.env.VERCEL) && process.env.VERCEL_ENV !== "development")
+  );
 }
 
-function buildSessionCookie(token, req, maxAgeSec = SESSION_MAX_AGE_SEC) {
+function buildSessionCookie(token, req, options = {}) {
+  const isNumericArg = typeof options === "number";
+  const clear = isNumericArg ? options <= 0 : Boolean(options.clear);
+  const persistent = isNumericArg ? options > 0 : options.persistent !== false;
+  const maxAgeSec = isNumericArg
+    ? Math.max(0, Math.floor(options))
+    : Math.max(0, Math.floor(options.maxAgeSec ?? SESSION_MAX_AGE_SEC));
+
   const parts = [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token || "")}`,
+    `${SESSION_COOKIE_NAME}=${clear ? "" : encodeURIComponent(token || "")}`,
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
-    `Max-Age=${Math.max(0, Math.floor(maxAgeSec))}`,
   ];
+
+  if (clear) {
+    parts.push("Max-Age=0");
+    parts.push("Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+  } else if (persistent) {
+    parts.push(`Max-Age=${maxAgeSec}`);
+    parts.push(`Expires=${new Date(Date.now() + maxAgeSec * 1000).toUTCString()}`);
+  }
+  // When !clear && !persistent, omit Max-Age and Expires so the browser treats it as a
+  // session cookie and removes it automatically when the browser closes.
+
   if (isHttpsRequest(req)) parts.push("Secure");
   return parts.join("; ");
 }
@@ -111,11 +149,20 @@ function sanitizeHttpUrl(raw) {
   }
 }
 
-async function getAuthUser(req) {
+function extractRequestToken(req) {
   const auth = req.headers.authorization || "";
   const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   const cookieToken = parseCookies(req)[SESSION_COOKIE_NAME] || "";
-  const token = bearer || cookieToken;
+  return {
+    bearer,
+    cookieToken,
+    token: bearer || cookieToken,
+    source: bearer ? "bearer" : cookieToken ? "cookie" : "",
+  };
+}
+
+async function getAuthUser(req) {
+  const { token, source } = extractRequestToken(req);
   if (!token) return null;
   const sess = await db.prepare(
       `SELECT u.*, s.created_at AS __session_created_at FROM sessions s
@@ -124,25 +171,22 @@ async function getAuthUser(req) {
     )
     .get(token);
   if (!sess) return null;
-  const createdRaw = String(sess.__session_created_at || "").trim();
-  if (createdRaw) {
-    const norm = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(createdRaw)
-      ? createdRaw.replace(" ", "T") + "Z"
-      : createdRaw;
-    const createdMs = Date.parse(norm);
-    if (!Number.isNaN(createdMs) && Date.now() - createdMs > SESSION_TTL_MS) {
-      await db.prepare("DELETE FROM sessions WHERE token = ?").run(token).catch(() => {});
-      return null;
-    }
+  const persistent = !isEphemeralSessionToken(token);
+  const maxAgeMs = persistent ? SESSION_TTL_MS : EPHEMERAL_SESSION_TTL_MS;
+  const createdMs = parseSessionTimestampMs(sess.__session_created_at);
+  if (!Number.isNaN(createdMs) && Date.now() - createdMs > maxAgeMs) {
+    await db.prepare("DELETE FROM sessions WHERE token = ?").run(token).catch(() => {});
+    return null;
   }
   delete sess.__session_created_at;
-  return { token, row: sess };
+  return { token, row: sess, persistent, createdMs, source };
 }
 
-async function createUserSession(userId) {
-  const token = generateToken();
+async function createUserSession(userId, { persistent = true } = {}) {
+  const raw = generateToken();
+  const token = persistent ? raw : `${EPHEMERAL_SESSION_PREFIX}${raw}`;
   await db.prepare("INSERT INTO sessions (token, user_id) VALUES (?, ?)").run(token, userId);
-  return token;
+  return { token, persistent };
 }
 
 const TF_SKILL_ALIASES = {
@@ -2126,12 +2170,16 @@ async function handleRequest(req, res) {
         );
       const userRow = await db.prepare("SELECT * FROM users WHERE id = ?").get(info.lastInsertRowid);
       await seedUserDefaults(userRow.id);
-      const token = await createUserSession(userRow.id);
+      const rememberMe = body.rememberMe !== false;
+      const { token } = await createUserSession(userRow.id, { persistent: rememberMe });
       sendJson(
         res,
         201,
-        { ok: true, token, bootstrap: await buildBootstrapPayload(userRow) },
-        { "Set-Cookie": buildSessionCookie(token, req) }
+        { ok: true, token, persistent: rememberMe, bootstrap: await buildBootstrapPayload(userRow) },
+        {
+          "Set-Cookie": buildSessionCookie(token, req, { persistent: rememberMe }),
+          "Cache-Control": "no-store",
+        }
       );
     } catch (err) {
       console.error("[DevPrep] Signup error:", err);
@@ -2154,12 +2202,16 @@ async function handleRequest(req, res) {
         sendJson(res, 401, { ok: false, error: "Invalid email or password." });
         return;
       }
-      const token = await createUserSession(userRow.id);
+      const rememberMe = body.rememberMe !== false;
+      const { token } = await createUserSession(userRow.id, { persistent: rememberMe });
       sendJson(
         res,
         200,
-        { ok: true, token, bootstrap: await buildBootstrapPayload(userRow) },
-        { "Set-Cookie": buildSessionCookie(token, req) }
+        { ok: true, token, persistent: rememberMe, bootstrap: await buildBootstrapPayload(userRow) },
+        {
+          "Set-Cookie": buildSessionCookie(token, req, { persistent: rememberMe }),
+          "Cache-Control": "no-store",
+        }
       );
     } catch (err) {
       console.error("[DevPrep] Login error:", err);
@@ -2180,12 +2232,16 @@ async function handleRequest(req, res) {
         await db.prepare("UPDATE users SET name = ? WHERE id = ?").run(String(body.name).trim().slice(0, 120), demoRow.id);
       }
       const fresh = await db.prepare("SELECT * FROM users WHERE id = ?").get(demoRow.id);
-      const token = await createUserSession(fresh.id);
+      const rememberMe = body.rememberMe !== false;
+      const { token } = await createUserSession(fresh.id, { persistent: rememberMe });
       sendJson(
         res,
         200,
-        { ok: true, token, bootstrap: await buildBootstrapPayload(fresh) },
-        { "Set-Cookie": buildSessionCookie(token, req) }
+        { ok: true, token, persistent: rememberMe, bootstrap: await buildBootstrapPayload(fresh) },
+        {
+          "Set-Cookie": buildSessionCookie(token, req, { persistent: rememberMe }),
+          "Cache-Control": "no-store",
+        }
       );
     } catch (err) {
       console.error("[DevPrep] Demo login error:", err);
@@ -2194,12 +2250,64 @@ async function handleRequest(req, res) {
     return;
   }
 
+  if (urlPath === "/api/auth/session" && req.method === "GET") {
+    const { token, cookieToken } = extractRequestToken(req);
+    if (!token) {
+      sendJson(res, 200, { ok: true, authenticated: false }, { "Cache-Control": "no-store" });
+      return;
+    }
+    const auth = await getAuthUser(req);
+    if (!auth) {
+      const headers = { "Cache-Control": "no-store" };
+      if (cookieToken) {
+        headers["Set-Cookie"] = buildSessionCookie("", req, { clear: true });
+      }
+      sendJson(res, 200, { ok: true, authenticated: false }, headers);
+      return;
+    }
+    const headers = { "Cache-Control": "no-store" };
+    const shouldRefreshCookie =
+      cookieToken !== auth.token ||
+      (auth.persistent &&
+        !Number.isNaN(auth.createdMs) &&
+        Date.now() - auth.createdMs > SESSION_REFRESH_INTERVAL_MS);
+    if (shouldRefreshCookie) {
+      if (auth.persistent && !Number.isNaN(auth.createdMs) && Date.now() - auth.createdMs > SESSION_REFRESH_INTERVAL_MS) {
+        await db
+          .prepare("UPDATE sessions SET created_at = ? WHERE token = ?")
+          .run(new Date().toISOString(), auth.token)
+          .catch(() => {});
+      }
+      headers["Set-Cookie"] = buildSessionCookie(auth.token, req, { persistent: auth.persistent });
+    }
+    sendJson(
+      res,
+      200,
+      {
+        ok: true,
+        authenticated: true,
+        persistent: auth.persistent,
+        bootstrap: await buildBootstrapPayload(auth.row),
+      },
+      headers
+    );
+    return;
+  }
+
   if (urlPath === "/api/auth/logout" && req.method === "POST") {
     const auth = await getAuthUser(req);
     if (auth) {
       await db.prepare("DELETE FROM sessions WHERE token = ?").run(auth.token);
     }
-    sendJson(res, 200, { ok: true }, { "Set-Cookie": buildSessionCookie("", req, 0) });
+    sendJson(
+      res,
+      200,
+      { ok: true },
+      {
+        "Set-Cookie": buildSessionCookie("", req, { clear: true }),
+        "Cache-Control": "no-store",
+      }
+    );
     return;
   }
 
@@ -2312,11 +2420,11 @@ async function handleRequest(req, res) {
         redirectUri: stateEntry.redirectUri,
       });
       const userRow = await findOrCreateOAuthUser(profile);
-      const token = await createUserSession(userRow.id);
+      const { token } = await createUserSession(userRow.id, { persistent: true });
       redirectResponse(
         res,
         `/?oauth_provider=Google&oauth_next=${encodeURIComponent(stateEntry.next)}`,
-        { "Set-Cookie": buildSessionCookie(token, req) }
+        { "Set-Cookie": buildSessionCookie(token, req, { persistent: true }) }
       );
     } catch (err) {
       const ref = crypto.randomBytes(4).toString("hex");
@@ -2369,11 +2477,11 @@ async function handleRequest(req, res) {
         redirectUri: stateEntry.redirectUri,
       });
       const userRow = await findOrCreateOAuthUser(profile);
-      const token = await createUserSession(userRow.id);
+      const { token } = await createUserSession(userRow.id, { persistent: true });
       redirectResponse(
         res,
         `/?oauth_provider=GitHub&oauth_next=${encodeURIComponent(stateEntry.next)}`,
-        { "Set-Cookie": buildSessionCookie(token, req) }
+        { "Set-Cookie": buildSessionCookie(token, req, { persistent: true }) }
       );
     } catch (err) {
       const ref = crypto.randomBytes(4).toString("hex");
@@ -2387,10 +2495,10 @@ async function handleRequest(req, res) {
   if (urlPath === "/api/bootstrap" && req.method === "GET") {
     const auth = await getAuthUser(req);
     if (!auth) {
-      sendJson(res, 401, { ok: false, error: "Unauthorized" });
+      sendJson(res, 401, { ok: false, error: "Unauthorized" }, { "Cache-Control": "no-store" });
       return;
     }
-    sendJson(res, 200, { ok: true, bootstrap: await buildBootstrapPayload(auth.row) });
+    sendJson(res, 200, { ok: true, bootstrap: await buildBootstrapPayload(auth.row) }, { "Cache-Control": "no-store" });
     return;
   }
 

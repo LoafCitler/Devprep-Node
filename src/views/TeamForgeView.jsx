@@ -672,19 +672,28 @@ export default function TeamForgeView() {
   };
 
   const openMemberProfile = async (listing, userId, fallbackName, fallbackRole) => {
+    const isLikelySelf = Boolean(user?.id && Number(userId) === Number(user.id));
     setMemberModal({
       listing,
-      profile: { name: fallbackName, role: fallbackRole },
+      profile: { userId, name: fallbackName, role: fallbackRole, isSelf: isLikelySelf },
       application: null,
       loading: true,
-      badge: "Team Member",
+      loadError: "",
+      badge: fallbackRole || "Team Member",
       title: fallbackName || "Member Details",
     });
     const res = await apiRequest(
       `/api/teamforge/${encodeURIComponent(listing.id)}/members/${encodeURIComponent(userId)}/profile`
     );
     setMemberModal((prev) =>
-      prev ? { ...prev, loading: false, profile: res.ok && res.data?.profile ? res.data.profile : prev.profile } : null
+      prev
+        ? {
+            ...prev,
+            loading: false,
+            loadError: res.ok && res.data?.profile ? "" : res.data?.error || "Could not load teammate details.",
+            profile: res.ok && res.data?.profile ? res.data.profile : prev.profile,
+          }
+        : null
     );
   };
 
@@ -694,6 +703,7 @@ export default function TeamForgeView() {
       profile: { name: reqObj.applicantName, role: reqObj.roleApplied },
       application: reqObj,
       loading: true,
+      loadError: "",
       badge: "Pending Applicant",
       title: reqObj.applicantName || "Applicant Details",
     });
@@ -701,7 +711,14 @@ export default function TeamForgeView() {
       `/api/teamforge/${encodeURIComponent(listing.id)}/requests/${encodeURIComponent(reqObj.id)}/profile`
     );
     setMemberModal((prev) =>
-      prev ? { ...prev, loading: false, profile: res.ok && res.data?.profile ? res.data.profile : prev.profile } : null
+      prev
+        ? {
+            ...prev,
+            loading: false,
+            loadError: res.ok && res.data?.profile ? "" : res.data?.error || "Could not load applicant details.",
+            profile: res.ok && res.data?.profile ? res.data.profile : prev.profile,
+          }
+        : null
     );
   };
 
@@ -2047,119 +2064,267 @@ export default function TeamForgeView() {
       )}
 
       {/* Member / Applicant Details Modal */}
-      {memberModal && (
-        <div
-          className="opp-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => e.target === e.currentTarget && setMemberModal(null)}
-        >
-          <div className="opp-modal-card tf-mem-modal-card">
-            <div className="opp-modal-head">
-              <div>
-                <span className="opp-status-pill">{memberModal.badge}</span>
-                <h2>{memberModal.profile?.name || memberModal.title}</h2>
-                <p>{memberModal.profile?.sub || memberModal.profile?.collegeSub || memberModal.profile?.track || "Shared by this teammate for your squad"}</p>
-              </div>
-              <button type="button" className="opp-modal-close" onClick={() => setMemberModal(null)}>
-                &times;
-              </button>
-            </div>
-            <div className="opp-modal-body">
-              {memberModal.loading ? (
-                <p>Loading details...</p>
-              ) : (
-                <>
-                  {memberModal.profile?.bio && <p>{memberModal.profile.bio}</p>}
-                  {memberModal.profile?.skills && (
-                    <div className="hack-tags">
-                      {(Array.isArray(memberModal.profile.skills)
-                        ? memberModal.profile.skills
-                        : String(memberModal.profile.skills).split(",")
-                      )
-                        .map((s) => s.trim())
-                        .filter(Boolean)
-                        .map((s, i) => (
-                          <span key={i}>{s}</span>
-                        ))}
-                    </div>
-                  )}
-                  {(memberModal.profile?.email || memberModal.profile?.contact || memberModal.profile?.contactHandle) && (
-                    <div className="opp-specs-grid">
-                      {memberModal.profile?.email && (
-                        <div className="opp-spec-item">
-                          <span>Email</span>
-                          <strong>{memberModal.profile.email}</strong>
-                        </div>
-                      )}
-                      {(memberModal.profile?.contact || memberModal.profile?.contactHandle) && (
-                        <div className="opp-spec-item">
-                          <span>Direct Contact</span>
-                          <strong>{memberModal.profile.contact || memberModal.profile.contactHandle}</strong>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {memberModal.application?.note && (
-                    <div className="tf-inv-msg-box">{memberModal.application.note}</div>
-                  )}
-                  <div className="prof-links-row">
-                    {[
-                      { label: "GitHub", url: safeHttpUrl(memberModal.profile?.links?.github || memberModal.profile?.github) },
-                      { label: "X / Twitter", url: safeHttpUrl(memberModal.profile?.links?.xUrl || memberModal.profile?.xUrl) },
-                      { label: "LinkedIn", url: safeHttpUrl(memberModal.profile?.links?.linkedin || memberModal.profile?.linkedin) },
-                      { label: "Portfolio", url: safeHttpUrl(memberModal.profile?.links?.portfolio || memberModal.profile?.portfolio) },
-                    ]
-                      .filter((l) => l.url)
-                      .map((l) => (
-                        <a key={l.label} href={l.url} target="_blank" rel="noopener noreferrer" className="btn-opp-sec" style={{ flex: "0 0 auto" }}>
-                          {l.label} &#8599;
-                        </a>
-                      ))}
+      {memberModal &&
+        (() => {
+          const p = memberModal.profile || {};
+          const isApplicant = Boolean(memberModal.application);
+          const isSelfProfile =
+            !isApplicant && Boolean(p.isSelf || (user?.id && Number(p.userId) === Number(user.id)));
+          const shared = p.shared || {};
+          const bioShared = shared.bio !== false;
+          const linksShared = shared.links !== false;
+          const emailShared = Boolean(shared.email);
+          const contactShared = Boolean(shared.contact);
+          const skillsArr = Array.isArray(p.skills)
+            ? p.skills.map((s) => String(s || "").trim()).filter(Boolean)
+            : String(p.skills || "")
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean);
+          const linkItems = [
+            { label: "GitHub", url: safeHttpUrl(p.links?.github || p.github) },
+            { label: "X / Twitter", url: safeHttpUrl(p.links?.xUrl || p.xUrl) },
+            { label: "LinkedIn", url: safeHttpUrl(p.links?.linkedin || p.linkedin) },
+            { label: "Portfolio", url: safeHttpUrl(p.links?.portfolio || p.portfolio) },
+          ].filter((l) => l.url);
+          const platforms = Array.isArray(p.codingPlatforms) ? p.codingPlatforms : [];
+          const contactVal = p.contact || p.contactHandle || "";
+          const hasContact = Boolean(p.email || contactVal);
+          const hasBioBlock = Boolean(bioShared && (p.sub || p.collegeSub || p.track || p.bio || skillsArr.length));
+          const hasLinksBlock = Boolean(linksShared && (linkItems.length || platforms.length));
+          const subject = isSelfProfile ? "You haven't" : isApplicant ? "This applicant hasn't" : "This teammate hasn't";
+          const hiddenLabels = [
+            shared.bio === false ? "bio & skills" : "",
+            shared.links === false ? "links" : "",
+            !emailShared ? "email" : "",
+            !contactShared ? "direct contact" : "",
+          ].filter(Boolean);
+
+          return (
+            <div
+              className="opp-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.target === e.currentTarget && setMemberModal(null)}
+            >
+              <div className="opp-modal-card tf-mem-modal-card">
+                <div className="opp-modal-head">
+                  <div>
+                    <span className="opp-status-pill">{memberModal.badge}</span>
+                    <h2>
+                      {p.name || memberModal.title}
+                      {isSelfProfile ? " (You)" : ""}
+                    </h2>
+                    <p>
+                      {p.sub ||
+                        p.collegeSub ||
+                        p.track ||
+                        (isApplicant
+                          ? `Applied for ${memberModal.application?.roleApplied || "Developer"}`
+                          : "Shared by this teammate for your squad")}
+                    </p>
                   </div>
-                </>
-              )}
-            </div>
-            <div className="opp-modal-foot">
-              <button
-                type="button"
-                className="btn-opp-sec"
-                onClick={() => {
-                  setMemberModal(null);
-                  navigateTo("profile");
-                }}
-              >
-                Manage Sharing Settings
-              </button>
-              {memberModal.application && (
-                <>
+                  <button type="button" className="opp-modal-close" onClick={() => setMemberModal(null)}>
+                    &times;
+                  </button>
+                </div>
+                <div className="opp-modal-body" id="tf-mem-modal-body">
+                  {memberModal.loading ? (
+                    <div className="tf-mem-loading">Loading shared profile details...</div>
+                  ) : memberModal.loadError ? (
+                    <div className="tf-mem-privacy-note">{memberModal.loadError}</div>
+                  ) : (
+                    <>
+                      {!isApplicant && isSelfProfile && (
+                        <div className="tf-mem-preview-banner">
+                          Preview of what other members of{" "}
+                          <strong>{memberModal.listing?.project || "this team"}</strong> currently see when they click
+                          your card.
+                        </div>
+                      )}
+
+                      {isApplicant && (
+                        <div className="tf-mem-section tf-mem-application-box">
+                          <div className="tf-team-section-title">Application Details</div>
+                          <div className="tf-mem-app-meta">
+                            <span className="tf-role-chip">
+                              {memberModal.application?.roleApplied || "Developer"}
+                            </span>
+                          </div>
+                          <p className="tf-mem-bio">
+                            {memberModal.application?.note || "No intro note added."}
+                          </p>
+                        </div>
+                      )}
+
+                      {!hasBioBlock && !hasLinksBlock && !hasContact && !isSelfProfile ? (
+                        <div className="tf-mem-privacy-note">
+                          {isApplicant
+                            ? "This applicant hasn't selected to share their details yet — only their basic name and application note are shown."
+                            : "This teammate hasn't selected to share their details yet — only their basic name and team role are shown."}
+                        </div>
+                      ) : (
+                        <>
+                          <div className="tf-mem-section">
+                            <div className="tf-team-section-title">Contact Details</div>
+                            {hasContact ? (
+                              <div className="opp-specs-grid">
+                                {p.email && (
+                                  <div className="opp-spec-item">
+                                    <span>Email</span>
+                                    <strong>{p.email}</strong>
+                                  </div>
+                                )}
+                                {contactVal && (
+                                  <div className="opp-spec-item">
+                                    <span>Direct Contact</span>
+                                    <strong>{contactVal}</strong>
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="tf-mem-privacy-note">
+                                {!emailShared && !contactShared
+                                  ? `${subject} selected to share contact details.`
+                                  : "No email or direct contact details added yet."}
+                              </div>
+                            )}
+                          </div>
+
+                          {hasBioBlock ? (
+                            <div className="tf-mem-section">
+                              <div className="tf-team-section-title">About &amp; Skills</div>
+                              {p.track && (
+                                <p className="tf-mem-bio" style={{ marginBottom: 6 }}>
+                                  <strong>Track:</strong> {p.track}
+                                </p>
+                              )}
+                              {p.bio && <p className="tf-mem-bio">{p.bio}</p>}
+                              {skillsArr.length > 0 && (
+                                <div className="hack-tags">
+                                  {skillsArr.map((s, i) => (
+                                    <span key={i}>{s}</span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            shared.bio === false && (
+                              <div className="tf-mem-privacy-note">
+                                {subject} selected to share their bio, college details, and skills.
+                              </div>
+                            )
+                          )}
+
+                          {hasLinksBlock ? (
+                            <div className="tf-mem-section">
+                              <div className="tf-team-section-title">Links &amp; Profiles</div>
+                              {linkItems.length > 0 && (
+                                <div className="tf-mem-links">
+                                  {linkItems.map((l) => (
+                                    <a
+                                      key={l.label}
+                                      href={l.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="btn-opp-sec"
+                                      style={{ flex: "0 0 auto" }}
+                                    >
+                                      {l.label} &#8599;
+                                    </a>
+                                  ))}
+                                </div>
+                              )}
+                              {platforms.length > 0 && (
+                                <div className="tf-mem-platforms">
+                                  {platforms.map((pl, i) => {
+                                    const plUrl = safeHttpUrl(pl.url);
+                                    return plUrl ? (
+                                      <a
+                                        key={i}
+                                        href={plUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="tf-mem-plat-chip"
+                                      >
+                                        <strong>{pl.name || "Platform"}</strong>
+                                        <span>{pl.handle || "Profile"} &#8599;</span>
+                                      </a>
+                                    ) : (
+                                      <div key={i} className="tf-mem-plat-chip">
+                                        <strong>{pl.name || "Platform"}</strong>
+                                        <span>{pl.handle || "Active"}</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            shared.links === false && (
+                              <div className="tf-mem-privacy-note">
+                                {subject} selected to share their links and coding profiles.
+                              </div>
+                            )
+                          )}
+
+                          {hiddenLabels.length > 0 && isSelfProfile && (
+                            <div className="tf-mem-privacy-note">
+                              Currently hidden from teammates: {hiddenLabels.join(", ")}.
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+                <div className="opp-modal-foot tf-mem-modal-foot">
+                  {isSelfProfile && (
+                    <button
+                      type="button"
+                      className="btn-opp-sec"
+                      onClick={() => {
+                        setMemberModal(null);
+                        navigateTo("profile");
+                      }}
+                    >
+                      Manage Sharing Settings
+                    </button>
+                  )}
+                  {isApplicant && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-opp-sec tf-mem-reject-btn"
+                        onClick={() =>
+                          handleRequestDecision(memberModal.listing.id, memberModal.application.id, "reject")
+                        }
+                      >
+                        Reject
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-opp-pri"
+                        onClick={() =>
+                          handleRequestDecision(memberModal.listing.id, memberModal.application.id, "accept")
+                        }
+                      >
+                        Accept Request
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
-                    className="tf-req-btn reject"
-                    onClick={() =>
-                      handleRequestDecision(memberModal.listing.id, memberModal.application.id, "reject")
-                    }
+                    className={isApplicant ? "btn-opp-sec" : "btn-opp-pri"}
+                    onClick={() => setMemberModal(null)}
                   >
-                    Reject
+                    Close
                   </button>
-                  <button
-                    type="button"
-                    className="tf-req-btn accept"
-                    onClick={() =>
-                      handleRequestDecision(memberModal.listing.id, memberModal.application.id, "accept")
-                    }
-                  >
-                    Accept Request
-                  </button>
-                </>
-              )}
-              <button type="button" className="btn-opp-pri" onClick={() => setMemberModal(null)}>
-                Close
-              </button>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          );
+        })()}
     </div>
   );
 }

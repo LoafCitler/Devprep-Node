@@ -8,6 +8,7 @@
 }
 
 :root {
+  color-scheme: light;
   --bg-page: #ffffff;
   --text-main: #0f172a;
   --text-muted: #475569;
@@ -3453,6 +3454,10 @@ body.in-dashboard .site-header {
   flex-shrink: 0;
 }
 
+.dash-ai-tag + .dash-nav-chevron {
+  margin-left: 2px;
+}
+
 .dash-nav-accordion.open .dash-nav-chevron {
   transform: rotate(180deg);
 }
@@ -6111,6 +6116,13 @@ body.dark-mode .ai-typing-dots span {
 }
 .lc-freq-bars i.on {
   background: #475569;
+}
+
+body.dark-mode .lc-freq-bars i {
+  background: #3f3f46;
+}
+body.dark-mode .lc-freq-bars i.on {
+  background: #e4e4e7;
 }
 
 /* Right LeetCode Sidebar (Calendar + Donut Progress) */
@@ -12836,5 +12848,429 @@ body.dark-mode .pwa-guide-step {
 
 body.dark-mode .pwa-guide-step strong {
   color: #fafafa;
+}
+
+/* ==================== DEVPREP LOADING SCREEN & SPINNER ==================== */
+.dp-loading-screen {
+  min-height: 45vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.dp-loading-screen.full-page {
+  min-height: 100vh;
+  background: #f8fafc;
+}
+
+.dp-loading-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.dp-loading-mark {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dp-spinner-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 2.5px solid #e4e4e7;
+  border-top-color: #09090b;
+  animation: dp-spin 0.78s linear infinite;
+}
+
+.dp-loading-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(9, 9, 11, 0.14);
+}
+
+.dp-loading-brand {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #09090b;
+}
+
+.dp-loading-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748b;
+}
+
+@keyframes dp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+body.dark-mode .dp-loading-screen.full-page {
+  background: #09090b;
+}
+
+body.dark-mode .dp-spinner-ring {
+  border-color: #27272a;
+  border-top-color: #fafafa;
+}
+
+body.dark-mode .dp-loading-logo {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+
+body.dark-mode .dp-loading-brand {
+  color: #fafafa;
+}
+
+body.dark-mode .dp-loading-text {
+  color: #a1a1aa;
+}
+
+/* ==================== DARK MODE POLISH & MISSING CONTRAST RULES ==================== */
+.lc-bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pg-ai-sidebar .sp-chat-input-bar {
+  margin: 10px;
+}
+
+.pg-ai-sidebar .sp-chat-input-bar input {
+  min-width: 0;
+}
+
+body.dark-mode .contest-res-meta {
+  color: #a1a1aa;
+}
+
+body.dark-mode .contest-res-meta strong {
+  color: #f4f4f5;
+}
+
+body.dark-mode .streak-pill {
+  background: rgba(234, 88, 12, 0.16);
+  color: #fb923c;
+  border: 1px solid rgba(251, 146, 60, 0.3);
+}
+
+body.dark-mode .lc-daily-badge {
+  background: rgba(234, 88, 12, 0.16);
+  color: #fb923c;
+  border-color: rgba(251, 146, 60, 0.35);
+}
+
+body.dark-mode .dq-ico.neutral,
+body.dark-mode .dq-badge.neutral {
+  background: #27272a;
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-ai-send {
+  background: #ffa116;
+  color: #09090b;
+}
+
+body.dark-mode .lc-ai-bubble.user {
+  background: #27272a;
+  color: #f4f4f5;
+}
+
+/* ==================== NATIVE INPUTS, FILE UPLOAD & THEME POLISH ==================== */
+html:not(.dark-mode),
+body:not(.dark-mode) {
+  color-scheme: light;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: #0f172a;
+}
+
+body.dark-mode input[type="checkbox"],
+body.dark-mode input[type="radio"] {
+  accent-color: #fafafa;
+}
+
+/* Disabled button clarity */
+.btn-opp-pri:disabled,
+.btn-opp-sec:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+
+.btn-opp-pri:disabled:hover {
+  background: #0f172a;
+}
+
+body.dark-mode .btn-opp-pri:disabled:hover {
+  background: #ffffff;
+}
+
+.btn-opp-sec:disabled:hover {
+  background: #ffffff;
+}
+
+body.dark-mode .btn-opp-sec:disabled:hover {
+  background: #18181b;
+}
+
+/* Theme-aware danger action text (passes WCAG AA in both light and dark modes) */
+.btn-text-danger {
+  color: #dc2626;
+}
+
+body.dark-mode .btn-text-danger {
+  color: #f87171;
+}
+
+/* External problem link in Coding Arena tracker/list (theme-aware contrast) */
+.arena-ext-link {
+  font-size: 11px;
+  margin-left: 6px;
+  text-decoration: none;
+  color: #2563eb;
+  font-weight: 600;
+}
+
+.arena-ext-link:hover {
+  text-decoration: underline;
+}
+
+body.dark-mode .arena-ext-link {
+  color: #60a5fa;
+}
+
+/* Resume upload form & cross-browser styled file input */
+.iv-upload-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 18px;
+}
+
+input[type="file"],
+.iv-file-input {
+  max-width: 100%;
+  min-width: 0;
+  flex: 1 1 240px;
+  padding: 5px 12px 5px 5px;
+  border-radius: 10px;
+  border: 1px solid #8d9db0;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 12.5px;
+  font-family: inherit;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+input[type="file"]:hover,
+.iv-file-input:hover {
+  border-color: #64748b;
+  background: #f1f5f9;
+}
+
+input[type="file"]:focus-visible,
+.iv-file-input:focus-visible {
+  outline: none;
+  border-color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08);
+}
+
+input[type="file"]::file-selector-button,
+input[type="file"]::-webkit-file-upload-button {
+  margin-right: 12px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid #0f172a;
+  background: #0f172a;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+input[type="file"]::file-selector-button:hover,
+input[type="file"]::-webkit-file-upload-button:hover {
+  background: #1e293b;
+  border-color: #1e293b;
+}
+
+body.dark-mode input[type="file"],
+body.dark-mode .iv-file-input {
+  border-color: #3f3f46;
+  background: #18181b;
+  color: #e4e4e7;
+}
+
+body.dark-mode input[type="file"]:hover,
+body.dark-mode .iv-file-input:hover {
+  border-color: #52525b;
+  background: #202024;
+}
+
+body.dark-mode input[type="file"]:focus-visible,
+body.dark-mode .iv-file-input:focus-visible {
+  border-color: #fafafa;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+}
+
+body.dark-mode input[type="file"]::file-selector-button,
+body.dark-mode input[type="file"]::-webkit-file-upload-button {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #09090b;
+}
+
+body.dark-mode input[type="file"]::file-selector-button:hover,
+body.dark-mode input[type="file"]::-webkit-file-upload-button:hover {
+  border-color: #e4e4e7;
+  background: #e4e4e7;
+}
+
+/* Practice Notes textarea (theme-aware border instead of inline dark border) */
+.lc-notes-textarea {
+  width: 100%;
+  min-height: 220px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #8d9db0;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lc-notes-textarea:focus {
+  border-color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08);
+}
+
+body.dark-mode .lc-notes-textarea {
+  border-color: #3f3f46;
+  background: #18181b;
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-notes-textarea:focus {
+  border-color: #a1a1aa;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+}
+
+/* Playground light-mode editor frame & Interview report dark-mode contrast */
+body:not(.dark-mode) .pg-editor-surface {
+  background: #ffffff;
+  border-color: #8d9db0;
+}
+
+body.dark-mode .iv-eval-grid strong,
+body.dark-mode .iv-q-accordion strong {
+  color: #fafafa;
+}
+
+body.dark-mode .iv-q-accordion p {
+  color: #d4d4d8;
+}
+
+/* Landing page icon/badge chips in dark mode (replace bright pastel fills) */
+body.dark-mode .fc-icon.purple,
+body.dark-mode .fc-badge.purple,
+body.dark-mode .lf-mini-ico.slate {
+  background: #27272a;
+  color: #f4f4f5;
+}
+
+body.dark-mode .fc-icon.teal,
+body.dark-mode .fc-badge.teal,
+body.dark-mode .lf-mini-ico.teal {
+  background: rgba(20, 184, 166, 0.16);
+  color: #5eead4;
+}
+
+body.dark-mode .fc-icon.amber,
+body.dark-mode .fc-badge.amber,
+body.dark-mode .lf-mini-ico.amber {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+}
+
+body.dark-mode .fc-icon.rose,
+body.dark-mode .fc-badge.rose,
+body.dark-mode .lf-mini-ico.rose {
+  background: rgba(244, 63, 94, 0.16);
+  color: #fda4af;
+}
+
+/* Responsive polish for Interview grids, Resume upload & IDE tabs */
+@media (max-width: 640px) {
+  .pg-toolbar-left,
+  .pg-toolbar-right,
+  .contest-hero-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .pg-console-tabs,
+  .lc-pane-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .pg-console-tabs::-webkit-scrollbar,
+  .lc-pane-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pg-console-tabs .lc-tab,
+  .lc-pane-tabs .lc-tab {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .iv-quick-grid,
+  .iv-eval-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .iv-upload-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .iv-upload-form .btn-opp-pri {
+    width: 100%;
+    justify-content: center;
+  }
+
+  input[type="file"],
+  .iv-file-input {
+    width: 100%;
+    flex: 1 1 auto;
+  }
 }
 

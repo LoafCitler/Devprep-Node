@@ -4581,16 +4581,18 @@ async function handleRequest(req, res) {
     "/devprep.db-wal",
     "/devprep_project_backend_guide.pdf",
   ]);
+  const distDir = path.join(ROOT, "dist");
+  const staticRoot = fs.existsSync(path.join(distDir, "index.html")) ? distDir : ROOT;
   const safePath = urlPath === "/" ? "/index.html" : urlPath;
   const normalizedRel = path.posix.normalize(safePath);
   const segments = normalizedRel.split("/").filter(Boolean);
   const hasHiddenSegment = segments.some((seg) => seg.startsWith("."));
-  let fullPath = path.resolve(ROOT, `.${normalizedRel}`);
+  let fullPath = path.resolve(staticRoot, `.${normalizedRel}`);
 
   if (
     hasHiddenSegment ||
     BLOCKED_FILES.has(normalizedRel.toLowerCase()) ||
-    !(fullPath === ROOT || fullPath.startsWith(ROOT + path.sep))
+    !(fullPath === staticRoot || fullPath.startsWith(staticRoot + path.sep))
   ) {
     res.writeHead(403);
     res.end("Forbidden");
@@ -4602,17 +4604,17 @@ async function handleRequest(req, res) {
     const ext = path.extname(safePath).toLowerCase();
     if (ext) {
       const baseName = path.basename(safePath);
-      const rootAsset = path.resolve(ROOT, baseName);
+      const rootAsset = path.resolve(staticRoot, baseName);
       if (
         !baseName.startsWith(".") &&
         !BLOCKED_FILES.has(`/${baseName.toLowerCase()}`) &&
-        rootAsset.startsWith(ROOT + path.sep) &&
+        rootAsset.startsWith(staticRoot + path.sep) &&
         fs.existsSync(rootAsset)
       ) {
         fullPath = rootAsset;
       }
     } else if (!urlPath.startsWith("/api/")) {
-      fullPath = path.join(ROOT, "index.html");
+      fullPath = path.join(staticRoot, "index.html");
     }
   }
 
@@ -4640,7 +4642,7 @@ async function handleRequest(req, res) {
     }
     const etag = `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}${versionTag}"`;
     const cacheControl =
-      baseName === "favicon.svg"
+      baseName === "favicon.svg" || normalizedRel.startsWith("/assets/")
         ? "public, max-age=31536000, immutable"
         : baseName === "sw.js" || ext === ".html"
           ? "no-cache"

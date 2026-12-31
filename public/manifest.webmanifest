@@ -55,7 +55,7 @@
       "name": "AI Mock Interview",
       "short_name": "Interview",
       "description": "Practice technical & HR interviews",
-      "url": "/coding-arena/ai-interview",
+      "url": "/skillpath/ai-interview",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {

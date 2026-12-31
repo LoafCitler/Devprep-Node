@@ -1,12 +1,7 @@
-const CACHE_VERSION = "devprep-pwa-v3";
+const CACHE_VERSION = "devprep-react-pwa-v1";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
-  "/styles.css",
-  "/client.js",
-  "/arena-problems.js",
-  "/opportunities-data.js",
-  "/interview-app.js",
   "/favicon.svg",
   "/manifest.webmanifest",
   "/icons/icon-192.png",

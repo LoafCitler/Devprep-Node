@@ -4453,10 +4453,11 @@ async function handleRequest(req, res) {
         `INSERT INTO playground_programs (id, user_id, title, language, files_json, is_saved)
          VALUES (?, ?, ?, ?, ?, ?)`
       ).run(id, auth.row.id, title, language, filesStr, isSaved);
+      const versionLabel = String(b.versionLabel || "").trim().slice(0, 80) || "v1 (Initial Save)";
       await db.prepare(
         `INSERT INTO playground_versions (program_id, user_id, version_label, language, files_json)
-         VALUES (?, ?, 'v1 (Initial Save)', ?, ?)`
-      ).run(id, auth.row.id, language, filesStr);
+         VALUES (?, ?, ?, ?, ?)`
+      ).run(id, auth.row.id, versionLabel, language, filesStr);
       const bundle = await getUserPlaygroundBundle(auth.row.id);
       const created = bundle.programs.find((p) => p.id === id);
       sendJson(res, 201, { ok: true, program: created, ...bundle });

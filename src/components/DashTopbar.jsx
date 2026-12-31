@@ -83,14 +83,15 @@ export default function DashTopbar() {
       }
     });
     tfListings.forEach((t) => {
-      const hay = `${t.project || ""} ${t.hackathon || ""} ${(t.neededRoles || []).join(" ")} ${t.description || ""}`.toLowerCase();
+      const hay = `${t.project || ""} ${t.hackathon || ""} ${(Array.isArray(t.openRoles) ? t.openRoles : t.neededRoles || []).join(" ")} ${t.description || ""}`.toLowerCase();
       if (hay.includes(q)) {
+        const isMineOrJoined = Boolean(t.isMine || t.isMember || t.isJoined);
         items.push({
           key: `tf-${t.id}`,
           type: "TeamForge",
           title: t.project || t.hackathon || "Team Listing",
           sub: `${t.hackathon || "Open Squad"} • Lead: ${t.lead || ""}`,
-          action: () => navigateTo("teamforge"),
+          action: () => navigateTo(isMineOrJoined ? "teamforge:teams" : "teamforge"),
         });
       }
     });

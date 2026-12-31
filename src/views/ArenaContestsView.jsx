@@ -5,7 +5,7 @@ import { apiRequest } from "../lib/api";
 import { formatCountdownMs, safeHttpUrl } from "../lib/format";
 
 export default function ArenaContestsView() {
-  const { contestsBundle, setContestsBundle, fetchContestsFromServer, hasAuthSession, showToast } = useApp();
+  const { contestsBundle, setContestsBundle, setNotifications, fetchContestsFromServer, hasAuthSession, showToast } = useApp();
   const [tab, setTab] = useState("upcoming"); // upcoming | live | past | mine | performance
   const [typeFilter, setTypeFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -81,6 +81,7 @@ export default function ArenaContestsView() {
       showToast(`Tracked participation for ${contest.name} ✓`);
       if (res.data?.contests) setContestsBundle((prev) => ({ ...prev, ...res.data }));
       else fetchContestsFromServer(false);
+      if (Array.isArray(res.data?.notifications)) setNotifications(res.data.notifications);
     } else {
       showToast(res.data?.error || "Sign in to track contest participation.");
     }
@@ -97,7 +98,7 @@ export default function ArenaContestsView() {
         rank: resForm.rank ? Number(resForm.rank) : null,
         score: resForm.score ? Number(resForm.score) : null,
         problemsSolved: Number(resForm.problemsSolved || 0),
-        ratingAfter: resForm.ratingAfter ? Number(resForm.ratingAfter) : null,
+        newRating: resForm.ratingAfter ? Number(resForm.ratingAfter) : null,
         leetcodeProfileUrl: resForm.leetcodeProfileUrl.trim(),
       },
     });
@@ -106,6 +107,7 @@ export default function ArenaContestsView() {
       setResultModal(null);
       if (res.data?.contests) setContestsBundle((prev) => ({ ...prev, ...res.data }));
       else fetchContestsFromServer(false);
+      if (Array.isArray(res.data?.notifications)) setNotifications(res.data.notifications);
     } else {
       showToast(res.data?.error || "Could not log contest result.");
     }
@@ -124,21 +126,26 @@ export default function ArenaContestsView() {
 
   const handleAddCustom = async (e) => {
     e.preventDefault();
+    const parsedMs = addForm.startTime ? new Date(addForm.startTime).getTime() : NaN;
+    const startIso = Number.isFinite(parsedMs)
+      ? new Date(parsedMs).toISOString()
+      : new Date(Date.now() + 86400000).toISOString();
     const res = await apiRequest("/api/contests/custom", {
       method: "POST",
       body: {
         name: addForm.name.trim(),
         platform: addForm.platform,
         contestType: addForm.contestType,
-        startTimeMs: addForm.startTime ? new Date(addForm.startTime).getTime() : Date.now() + 86400000,
+        startTime: startIso,
         durationMinutes: Number(addForm.durationMinutes || 90),
-        officialUrl: addForm.officialUrl.trim(),
+        officialUrl: addForm.officialUrl.trim() || "https://leetcode.com/contest/",
       },
     });
     if (res.ok) {
       showToast("Custom contest added ✓");
       setAddModalOpen(false);
-      fetchContestsFromServer(false);
+      if (res.data?.contests) setContestsBundle((prev) => ({ ...prev, ...res.data }));
+      else fetchContestsFromServer(false);
     } else {
       showToast(res.data?.error || "Could not add contest.");
     }
@@ -385,7 +392,18 @@ export default function ArenaContestsView() {
                 type="button"
                 className="btn-opp-pri"
                 style={{ flex: "0 0 auto", padding: "8px 15px" }}
-                onClick={() => setResultModal({})}
+                onClick={() => {
+                  setResForm({
+                    contestName: "",
+                    contestDate: new Date().toISOString().slice(0, 10),
+                    rank: "",
+                    score: "",
+                    problemsSolved: "0",
+                    ratingAfter: "",
+                    leetcodeProfileUrl: "",
+                  });
+                  setResultModal({});
+                }}
               >
                 + Submit Contest Result
               </button>
@@ -494,7 +512,7 @@ export default function ArenaContestsView() {
                 <div className="contest-chart-wrap">
                   <svg viewBox="0 0 640 200" style={{ width: "100%", height: 220 }}>
                     {(() => {
-                      const vals = ratingHistory.map((h) => Number(h.ratingAfter || h.rating || 1500));
+                      const vals = ratingHistory.map((h) => Number(h.newRating ?? h.ratingAfter ?? h.rating ?? 1500));
                       const min = Math.min(...vals) - 40;
                       const max = Math.max(...vals) + 40;
                       const pts = vals.map((v, i) => ({
@@ -643,13 +661,11 @@ export default function ArenaContestsView() {
                 <div className="tf-field">
                   <label>Platform</label>
                   <select
-                    value={addForm.platform}
+                    value="LeetCode"
+                    disabled
                     onChange={(e) => setAddForm((f) => ({ ...f, platform: e.target.value }))}
                   >
-                    <option>LeetCode</option>
-                    <option>Codeforces</option>
-                    <option>CodeChef</option>
-                    <option>Campus</option>
+                    <option value="LeetCode">LeetCode</option>
                   </select>
                 </div>
                 <div className="tf-field">
@@ -664,9 +680,10 @@ export default function ArenaContestsView() {
                   </select>
                 </div>
                 <div className="tf-field">
-                  <label>Start Date/Time</label>
+                  <label>Start Date/Time *</label>
                   <input
                     type="datetime-local"
+                    required
                     value={addForm.startTime}
                     onChange={(e) => setAddForm((f) => ({ ...f, startTime: e.target.value }))}
                   />
@@ -675,14 +692,17 @@ export default function ArenaContestsView() {
                   <label>Duration (min)</label>
                   <input
                     type="number"
+                    min={15}
+                    max={600}
                     value={addForm.durationMinutes}
                     onChange={(e) => setAddForm((f) => ({ ...f, durationMinutes: e.target.value }))}
                   />
                 </div>
                 <div className="tf-field tf-span-2">
-                  <label>Official URL</label>
+                  <label>Official LeetCode URL</label>
                   <input
                     type="url"
+                    placeholder="https://leetcode.com/contest/..."
                     value={addForm.officialUrl}
                     onChange={(e) => setAddForm((f) => ({ ...f, officialUrl: e.target.value }))}
                   />

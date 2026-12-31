@@ -3,6 +3,7 @@ import AiChatBubble from "../components/AiChatBubble";
 import SearchInput from "../components/SearchInput";
 import { useApp } from "../context/AppContext";
 import { apiRequest } from "../lib/api";
+import { STORAGE_KEYS } from "../lib/constants";
 import { callDevPrepAI } from "../lib/aiClient";
 import { safeHttpUrl } from "../lib/format";
 import { handleCodeEditorKeyDown } from "../lib/codeEditor";
@@ -48,7 +49,23 @@ export default function ArenaPracticeView() {
     showToast,
   } = useApp();
 
-  const [mode, setMode] = useState("problems"); // problems | tracker | ide
+  const [mode, setMode] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem(STORAGE_KEYS.ARENA_MODE);
+      if (saved === "problems" || saved === "tracker" || saved === "ide") return saved;
+    } catch {
+      // ignore
+    }
+    return "problems";
+  }); // problems | tracker | ide
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(STORAGE_KEYS.ARENA_MODE, mode);
+    } catch {
+      // ignore
+    }
+  }, [mode]);
   const [search, setSearch] = useState("");
   const [diffFilter, setDiffFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");

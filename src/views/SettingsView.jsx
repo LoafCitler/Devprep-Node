@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "../context/AppContext";
 import { apiRequest } from "../lib/api";
 
@@ -8,6 +8,7 @@ export default function SettingsView() {
     applyDarkMode,
     appSettings,
     persistQuickSetting,
+    applyBootstrapData,
     hasAuthSession,
     navigateTo,
     showToast,
@@ -20,6 +21,13 @@ export default function SettingsView() {
   const [currPass, setCurrPass] = useState("");
   const [newPass, setNewPass] = useState("");
   const [passMsg, setPassMsg] = useState("Update your DevPrep password (for OAuth accounts, sets a backup login password)");
+
+  useEffect(() => {
+    setDefaultLang(appSettings.defaultLang || "javascript");
+    setFontSize(appSettings.fontSize || "13.5px");
+    setAlertHack(appSettings.alertHack !== false);
+    setAlertTeam(appSettings.alertTeam !== false);
+  }, [appSettings.defaultLang, appSettings.fontSize, appSettings.alertHack, appSettings.alertTeam]);
 
   const handleSave = async () => {
     await persistQuickSetting({
@@ -35,7 +43,10 @@ export default function SettingsView() {
   const handleReset = async () => {
     if (!window.confirm("Reset saved bookmarks, preferences, and local workspace data?")) return;
     if (hasAuthSession) {
-      await apiRequest("/api/account/reset", { method: "POST" });
+      const res = await apiRequest("/api/account/reset", { method: "POST" });
+      if (res.ok && res.data?.bootstrap) {
+        applyBootstrapData(res.data.bootstrap);
+      }
     }
     showToast("Account workspace data reset.");
   };

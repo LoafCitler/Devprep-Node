@@ -264,6 +264,7 @@ export default function ArenaPlaygroundView() {
       language,
       files,
       versionLabel: saveLabel.trim(),
+      saveVersion: saveMode !== "rename",
       isSaved: true,
     };
     const res = activeProgramId

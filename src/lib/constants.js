@@ -126,12 +126,14 @@ export const DEFAULT_SETTINGS = {
   publicProfile: true,
   darkMode: false,
   teamforgeRecommendOptIn: false,
+  teamforgeShowEmailOnRecommend: false,
   teamforgeRecommendTipSeen: false,
-  teamforgeShareBio: true,
-  teamforgeShareLinks: true,
-  teamforgeShareEmail: false,
-  teamforgeShareContact: false,
-  teamforgeContactHandle: "",
+  teamforgePreferredRoles: "",
+  teamShareBio: true,
+  teamShareLinks: true,
+  teamShareEmail: false,
+  teamShareContact: false,
+  teamContactHandle: "",
 };
 
 export const DEFAULT_ACTIVITY = {

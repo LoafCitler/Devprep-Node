@@ -31,24 +31,116 @@ const ROLE_FILTERS = [
   { key: "App", label: "App Dev" },
 ];
 
-function isJoinedItem(item, userId) {
-  if (!item) return false;
+function isJoinedItem(item, userId, receivedInvites = []) {
+  if (!item || item.isMine) return false;
   if (item.isMember || item.isJoined) return true;
+  if (
+    Array.isArray(receivedInvites) &&
+    receivedInvites.some((x) => x.listingId === item.id && x.status === "accepted")
+  ) {
+    return true;
+  }
   if (!userId) return false;
   return (Array.isArray(item.members) ? item.members : []).some(
     (m) => String(m.userId || m.id) === String(userId)
   );
 }
 
+function isTfFull(item) {
+  if (!item) return false;
+  const cur = Number(item.currentMembers || 0);
+  const max = Math.max(1, Number(item.maxMembers || 1));
+  return Boolean(item.isFull || cur >= max);
+}
+
 function getOpenRoles(item, myInvite = null) {
-  const listed = Array.isArray(item?.neededRoles) ? item.neededRoles.filter(Boolean) : [];
-  const filled = new Set(
-    (Array.isArray(item?.members) ? item.members : [])
-      .map((m) => String(m.role || "").toLowerCase().trim())
+  const neededRoles = Array.isArray(item?.neededRoles)
+    ? item.neededRoles.map((r) => String(r || "").trim()).filter(Boolean)
+    : [];
+  const membersList = Array.isArray(item?.members) ? item.members : [];
+  if (Array.isArray(item?.openRoles) && membersList.length === 0) {
+    const serverOpen = item.openRoles.map((r) => String(r || "").trim()).filter(Boolean);
+    if (item && !item.isMine && (item.myRole || myInvite?.roleOffered)) {
+      const extraKeys = new Set();
+      String(item.myRole || myInvite?.roleOffered || "")
+        .split(",")
+        .map((r) => r.trim().toLowerCase().replace(/\s+/g, " "))
+        .filter(Boolean)
+        .forEach((k) => extraKeys.add(k));
+      return serverOpen.filter((r) => !extraKeys.has(r.toLowerCase().replace(/\s+/g, " ")));
+    }
+    return serverOpen;
+  }
+  const filledKeys = new Set();
+  const addRoleValue = (raw) => {
+    String(raw || "")
+      .split(",")
+      .map((r) => r.trim().toLowerCase().replace(/\s+/g, " "))
       .filter(Boolean)
+      .forEach((key) => filledKeys.add(key));
+  };
+  membersList.forEach((m) => addRoleValue(m?.role));
+  if (myInvite?.roleOffered) {
+    addRoleValue(myInvite.roleOffered);
+  } else if (item && !item.isMine && membersList.length === 0) {
+    addRoleValue(item.myRole);
+  }
+  if (filledKeys.size === 0) return neededRoles;
+  return neededRoles.filter((r) => !filledKeys.has(r.toLowerCase().replace(/\s+/g, " ")));
+}
+
+function hasTfDraftContent(d) {
+  if (!d || typeof d !== "object") return false;
+  return Boolean(
+    String(d.hackathon || "").trim() ||
+    String(d.project || "").trim() ||
+    String(d.deadline || "").trim() ||
+    String(d.extraRole || "").trim() ||
+    String(d.skills || "").trim() ||
+    String(d.contact || "").trim() ||
+    String(d.description || "").trim() ||
+    (Array.isArray(d.selectedRoles) && d.selectedRoles.length > 0) ||
+    (d.currentMembers !== undefined && String(d.currentMembers) !== "1") ||
+    (d.maxMembers !== undefined && String(d.maxMembers) !== "4") ||
+    (d.mode && d.mode !== "Online")
   );
-  if (myInvite?.roleOffered) filled.add(String(myInvite.roleOffered).toLowerCase().trim());
-  return listed.filter((r) => !filled.has(String(r).toLowerCase().trim()));
+}
+
+function loadTfCreateDraft() {
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(STORAGE_KEYS.TF_DRAFT) || "null");
+    return hasTfDraftContent(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearTfCreateDraftStorage() {
+  try {
+    sessionStorage.removeItem(STORAGE_KEYS.TF_DRAFT);
+  } catch {
+    // ignore
+  }
+}
+
+function isTfCreateOpenFlag() {
+  try {
+    return sessionStorage.getItem(STORAGE_KEYS.TF_CREATE_OPEN) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setTfCreateOpenFlag(open) {
+  try {
+    if (open) {
+      sessionStorage.setItem(STORAGE_KEYS.TF_CREATE_OPEN, "1");
+    } else {
+      sessionStorage.removeItem(STORAGE_KEYS.TF_CREATE_OPEN);
+    }
+  } catch {
+    // ignore
+  }
 }
 
 function getStatusInfo(item) {
@@ -93,7 +185,14 @@ export default function TeamForgeView() {
       return "listings";
     }
   });
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(() => {
+    try {
+      const s = sessionStorage.getItem(STORAGE_KEYS.TF_TAB);
+      return (s === "mine" || s === "teams") && isTfCreateOpenFlag();
+    } catch {
+      return false;
+    }
+  });
   const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -114,7 +213,35 @@ export default function TeamForgeView() {
     contact: "",
     description: "",
   });
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(() => {
+    const draft = loadTfCreateDraft();
+    if (!draft) return emptyForm();
+    return {
+      ...emptyForm(),
+      ...draft,
+      lead: draft.lead || userProfile.name || user?.name || "",
+      selectedRoles: Array.isArray(draft.selectedRoles) ? draft.selectedRoles : [],
+    };
+  });
+  const hasDraft = !editingId && hasTfDraftContent(form);
+
+  useEffect(() => {
+    if (editingId) return;
+    try {
+      if (hasTfDraftContent(form)) {
+        sessionStorage.setItem(STORAGE_KEYS.TF_DRAFT, JSON.stringify(form));
+      } else {
+        sessionStorage.removeItem(STORAGE_KEYS.TF_DRAFT);
+      }
+    } catch {
+      // ignore
+    }
+  }, [form, editingId]);
+
+  useEffect(() => {
+    if (editingId) return;
+    setTfCreateOpenFlag(tab === "teams" && showCreate);
+  }, [tab, showCreate, editingId]);
 
   const [joinTarget, setJoinTarget] = useState(null);
   const [joinForm, setJoinForm] = useState({
@@ -148,6 +275,7 @@ export default function TeamForgeView() {
   const switchTab = (nextTab, openCreate = false) => {
     setTab(nextTab);
     setShowCreate(openCreate);
+    if (!editingId) setTfCreateOpenFlag(nextTab === "teams" && openCreate);
     try {
       sessionStorage.setItem(STORAGE_KEYS.TF_TAB, nextTab);
     } catch {
@@ -159,7 +287,8 @@ export default function TeamForgeView() {
 
   useEffect(() => {
     if (tfRequestedTab) {
-      switchTab(tfRequestedTab === "mine" ? "teams" : tfRequestedTab, false);
+      const next = tfRequestedTab === "mine" ? "teams" : tfRequestedTab;
+      switchTab(next, next === "teams" && isTfCreateOpenFlag());
       setTfRequestedTab("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -168,48 +297,85 @@ export default function TeamForgeView() {
   useEffect(() => {
     if (tfPrefillHackathon) {
       setEditingId(null);
-      setForm({ ...emptyForm(), hackathon: tfPrefillHackathon });
+      const draft = loadTfCreateDraft();
+      setForm(
+        draft
+          ? {
+              ...emptyForm(),
+              ...draft,
+              hackathon: String(draft.hackathon || "").trim() ? draft.hackathon : tfPrefillHackathon,
+              lead: draft.lead || userProfile.name || user?.name || "",
+              selectedRoles: Array.isArray(draft.selectedRoles) ? draft.selectedRoles : [],
+            }
+          : { ...emptyForm(), hackathon: tfPrefillHackathon }
+      );
       setTfPrefillHackathon("");
       switchTab("teams", true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tfPrefillHackathon]);
 
+  const openListingsAll = useMemo(() => {
+    return tfListings.filter((item) => {
+      if (item.isMine) return false;
+      if (isJoinedItem(item, user?.id, tfInvites.received)) return false;
+      if (item.isExpired || isTfDeadlineExpired(item.deadline)) return false;
+      if (isTfFull(item)) return false;
+      return true;
+    });
+  }, [tfListings, user?.id, tfInvites.received]);
+
   const openListings = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return tfListings.filter((item) => {
-      const expired = Boolean(item.isExpired || isTfDeadlineExpired(item.deadline));
-      if (expired && !item.isMine) return false;
-      const rolesStr = (Array.isArray(item.neededRoles) ? item.neededRoles : []).join(" ");
-      if (roleFilter !== "all" && !rolesStr.toLowerCase().includes(roleFilter.toLowerCase())) return false;
+    return openListingsAll.filter((item) => {
+      const openRoles = getOpenRoles(item);
+      if (
+        roleFilter !== "all" &&
+        !openRoles.some((r) => r.toLowerCase().includes(roleFilter.toLowerCase()))
+      ) {
+        return false;
+      }
       if (!q) return true;
-      const hay = `${item.hackathon || ""} ${item.project || ""} ${item.lead || ""} ${rolesStr} ${(item.skills || []).join(" ")} ${item.description || item.desc || ""}`.toLowerCase();
+      const hay = `${item.hackathon || ""} ${item.project || ""} ${item.lead || ""} ${openRoles.join(" ")} ${(item.skills || []).join(" ")} ${item.description || item.desc || ""}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [tfListings, search, roleFilter]);
+  }, [openListingsAll, search, roleFilter]);
 
   const myTeams = useMemo(() => {
     const q = teamsSearch.trim().toLowerCase();
     return tfListings.filter((item) => {
       const leading = Boolean(item.isMine);
-      const joined = isJoinedItem(item, user?.id);
+      const joined = isJoinedItem(item, user?.id, tfInvites.received);
       if (!leading && !joined) return false;
       if (teamsFilter === "leading" && !leading) return false;
       if (teamsFilter === "joined" && (!joined || leading)) return false;
       if (!q) return true;
-      const hay = `${item.hackathon || ""} ${item.project || ""} ${(item.neededRoles || []).join(" ")} ${(item.members || []).map((m) => m.name).join(" ")}`.toLowerCase();
+      const memberHay = (item.members || [])
+        .map((m) => `${m.name || ""} ${m.role || ""} ${m.collegeSub || ""}`)
+        .join(" ");
+      const hay = `${item.hackathon || ""} ${item.project || ""} ${item.lead || ""} ${getOpenRoles(item).join(" ")} ${(item.skills || []).join(" ")} ${item.description || item.desc || ""} ${memberHay}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [tfListings, teamsSearch, teamsFilter, user?.id]);
+  }, [tfListings, teamsSearch, teamsFilter, user?.id, tfInvites.received]);
 
   const totalMyTeams = useMemo(
-    () => tfListings.filter((item) => item.isMine || isJoinedItem(item, user?.id)).length,
-    [tfListings, user?.id]
+    () => tfListings.filter((item) => item.isMine || isJoinedItem(item, user?.id, tfInvites.received)).length,
+    [tfListings, user?.id, tfInvites.received]
   );
 
   const openCreateForm = () => {
     setEditingId(null);
-    setForm(emptyForm());
+    const draft = loadTfCreateDraft();
+    setForm(
+      draft
+        ? {
+            ...emptyForm(),
+            ...draft,
+            lead: draft.lead || userProfile.name || user?.name || "",
+            selectedRoles: Array.isArray(draft.selectedRoles) ? draft.selectedRoles : [],
+          }
+        : emptyForm()
+    );
     switchTab("teams", true);
   };
 
@@ -268,6 +434,10 @@ export default function TeamForgeView() {
       await refreshTeamForgeData();
     }
     showToast(editingId ? "Team listing updated ✓" : "Team created & published ✓");
+    if (!editingId) {
+      clearTfCreateDraftStorage();
+    }
+    setTfCreateOpenFlag(false);
     setEditingId(null);
     setShowCreate(false);
     setForm(emptyForm());
@@ -352,6 +522,10 @@ export default function TeamForgeView() {
   const handleSubmitJoin = async (e) => {
     e.preventDefault();
     if (!joinTarget) return;
+    if (!joinForm.roles.length) {
+      showToast("Please select at least one role you're applying for.");
+      return;
+    }
     await persistQuickSetting({
       teamShareBio: joinForm.shareBio,
       teamShareLinks: joinForm.shareLinks,
@@ -362,17 +536,27 @@ export default function TeamForgeView() {
     const res = await apiRequest(`/api/teamforge/${encodeURIComponent(joinTarget.id)}/apply`, {
       method: "POST",
       body: {
-        applicantName: joinForm.name.trim(),
-        roleApplied: joinForm.roles.join(", ") || "Developer",
+        name: joinForm.name.trim() || userProfile.name || user?.name || "Developer",
+        role: joinForm.roles.join(", "),
         note: joinForm.note.trim(),
       },
     });
     if (res.ok) {
-      setTfAppliedMap((prev) => ({ ...prev, [joinTarget.id]: true }));
       if (res.data?.listing) {
         setTfListings((prev) => prev.map((x) => (x.id === joinTarget.id ? res.data.listing : x)));
       }
-      showToast(`Join request sent to ${joinTarget.project} ✓`);
+      if (res.data?.invites) {
+        setTfInvites({
+          received: res.data.invites.received || [],
+          sent: res.data.invites.sent || [],
+        });
+      }
+      if (res.data?.joinedDirectly) {
+        showToast(`Joined ${joinTarget.project} directly via your pending invite ✓`);
+      } else {
+        setTfAppliedMap((prev) => ({ ...prev, [joinTarget.id]: true }));
+        showToast(`Join request sent to ${joinTarget.project} ✓`);
+      }
       setJoinTarget(null);
     } else {
       showToast(res.data?.error || "Could not send join request.");
@@ -410,8 +594,8 @@ export default function TeamForgeView() {
     const res = await apiRequest(`/api/teamforge/${encodeURIComponent(recListing.id)}/invites`, {
       method: "POST",
       body: {
-        inviteeId: inviteCandidate.userId || inviteCandidate.id,
-        roleOffered: roleOffered || "Teammate",
+        inviteeUserId: Number(inviteCandidate.userId || inviteCandidate.id),
+        roleOffered: roleOffered || "Team Member",
         message: inviteForm.message.trim(),
         contact: inviteForm.contact.trim(),
       },
@@ -419,8 +603,19 @@ export default function TeamForgeView() {
     if (res.ok) {
       showToast(`Invitation sent to ${inviteCandidate.name} ✓`);
       setInviteCandidate(null);
-      refreshTeamForgeInvites();
-      openRecommendations(recListing);
+      if (res.data?.invites) {
+        setTfInvites({
+          received: res.data.invites.received || [],
+          sent: res.data.invites.sent || [],
+        });
+      } else {
+        refreshTeamForgeInvites();
+      }
+      if (Array.isArray(res.data?.recommendations)) {
+        setRecList(res.data.recommendations);
+      } else {
+        openRecommendations(recListing);
+      }
     } else {
       showToast(res.data?.error || "Could not send invite.");
     }
@@ -533,7 +728,7 @@ export default function TeamForgeView() {
             >
               <span>&#128101;</span>
               <span>Team Listings</span>
-              <span className="opp-tab-count">{openListings.length} Open</span>
+              <span className="opp-tab-count">{openListingsAll.length} Open</span>
             </button>
             <button
               type="button"
@@ -584,18 +779,34 @@ export default function TeamForgeView() {
                   </button>
                 ))}
               </div>
-              <span className="opp-result-label">Showing {openListings.length} Teams</span>
+              <span className="opp-result-label">
+                Showing {openListings.length} Open {openListings.length === 1 ? "Team" : "Teams"}
+              </span>
             </div>
 
             <div className="opp-grid">
               {openListings.length === 0 ? (
                 <div className="tf-empty-card" style={{ gridColumn: "1 / -1" }}>
-                  <h3>No Open Team Listings Found</h3>
-                  <p>Be the first to create a hackathon squad or adjust your role filters.</p>
+                  <h3>
+                    {openListingsAll.length === 0
+                      ? "No Open Squads From Other Builders Yet"
+                      : "No Matching Team Listings Found"}
+                  </h3>
+                  <p>
+                    {openListingsAll.length === 0
+                      ? "When other students & developers recruit teammates for hackathons, their listings appear here for you to join. Teams you've already joined or created live in Your Teams."
+                      : "No squads match your current search or role filter. Try switching back to All Roles."}
+                  </p>
                   <div className="tf-empty-actions">
-                    <button type="button" className="btn-opp-pri" onClick={openCreateForm}>
-                      + Create Team
-                    </button>
+                    {totalMyTeams > 0 ? (
+                      <button type="button" className="btn-opp-pri" onClick={() => switchTab("teams", false)}>
+                        View Your Teams ({totalMyTeams}) &rarr;
+                      </button>
+                    ) : (
+                      <button type="button" className="btn-opp-pri" onClick={openCreateForm}>
+                        + Create Team
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -606,7 +817,9 @@ export default function TeamForgeView() {
                     ? (tfInvites.received || []).find((x) => x.listingId === item.id) || null
                     : null;
                   const isInvitedPending = Boolean(myInvite && myInvite.status === "pending");
-                  const isMember = Boolean(isJoinedItem(item, user?.id) || (myInvite && myInvite.status === "accepted"));
+                  const isMember = Boolean(
+                    isJoinedItem(item, user?.id, tfInvites.received) || (myInvite && myInvite.status === "accepted")
+                  );
                   const allListedRoles = Array.isArray(item.neededRoles) ? item.neededRoles.filter(Boolean) : [];
                   const neededRoles = getOpenRoles(item);
                   const skills = Array.isArray(item.skills) ? item.skills.filter(Boolean) : [];
@@ -1091,7 +1304,9 @@ export default function TeamForgeView() {
                         join your squad.
                       </p>
                     </div>
-                    <span className="opp-status-pill">{editingId ? "Editing" : "Instant Publish"}</span>
+                    <span className="opp-status-pill">
+                      {editingId ? "Editing" : hasDraft ? "Draft Saved" : "Instant Publish"}
+                    </span>
                   </div>
 
                   <form className="tf-form-grid" onSubmit={handleSubmitCreate}>
@@ -1230,10 +1445,24 @@ export default function TeamForgeView() {
                       />
                     </div>
                     <div className="tf-form-actions tf-span-2">
+                      {!editingId && hasDraft && (
+                        <button
+                          type="button"
+                          className="btn-opp-sec"
+                          onClick={() => {
+                            clearTfCreateDraftStorage();
+                            setForm(emptyForm());
+                            showToast("Draft cleared.");
+                          }}
+                        >
+                          Clear Draft
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn-opp-sec"
                         onClick={() => {
+                          setTfCreateOpenFlag(false);
                           setEditingId(null);
                           setShowCreate(false);
                         }}
@@ -1830,7 +2059,7 @@ export default function TeamForgeView() {
               <div>
                 <span className="opp-status-pill">{memberModal.badge}</span>
                 <h2>{memberModal.profile?.name || memberModal.title}</h2>
-                <p>{memberModal.profile?.collegeSub || memberModal.profile?.sub || "Shared by this teammate for your squad"}</p>
+                <p>{memberModal.profile?.sub || memberModal.profile?.collegeSub || memberModal.profile?.track || "Shared by this teammate for your squad"}</p>
               </div>
               <button type="button" className="opp-modal-close" onClick={() => setMemberModal(null)}>
                 &times;
@@ -1855,7 +2084,7 @@ export default function TeamForgeView() {
                         ))}
                     </div>
                   )}
-                  {(memberModal.profile?.email || memberModal.profile?.contactHandle) && (
+                  {(memberModal.profile?.email || memberModal.profile?.contact || memberModal.profile?.contactHandle) && (
                     <div className="opp-specs-grid">
                       {memberModal.profile?.email && (
                         <div className="opp-spec-item">
@@ -1863,10 +2092,10 @@ export default function TeamForgeView() {
                           <strong>{memberModal.profile.email}</strong>
                         </div>
                       )}
-                      {memberModal.profile?.contactHandle && (
+                      {(memberModal.profile?.contact || memberModal.profile?.contactHandle) && (
                         <div className="opp-spec-item">
                           <span>Direct Contact</span>
-                          <strong>{memberModal.profile.contactHandle}</strong>
+                          <strong>{memberModal.profile.contact || memberModal.profile.contactHandle}</strong>
                         </div>
                       )}
                     </div>
@@ -1877,6 +2106,7 @@ export default function TeamForgeView() {
                   <div className="prof-links-row">
                     {[
                       { label: "GitHub", url: safeHttpUrl(memberModal.profile?.links?.github || memberModal.profile?.github) },
+                      { label: "X / Twitter", url: safeHttpUrl(memberModal.profile?.links?.xUrl || memberModal.profile?.xUrl) },
                       { label: "LinkedIn", url: safeHttpUrl(memberModal.profile?.links?.linkedin || memberModal.profile?.linkedin) },
                       { label: "Portfolio", url: safeHttpUrl(memberModal.profile?.links?.portfolio || memberModal.profile?.portfolio) },
                     ]

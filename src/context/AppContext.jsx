@@ -114,13 +114,11 @@ export function AppProvider({ children }) {
   const [tfRequestedTab, setTfRequestedTab] = useState("");
 
   const [contestsBundle, setContestsBundle] = useState({
-    upcoming: [],
-    past: [],
-    joinedIds: [],
+    contests: [],
+    myJoinedIds: [],
     results: [],
-    custom: [],
     ratingHistory: [],
-    lastSyncedAt: null,
+    performance: {},
   });
   const [playgroundData, setPlaygroundData] = useState({ programs: [], solvedChallengeIds: [] });
   const [interviewDashboard, setInterviewDashboard] = useState(null);
@@ -481,6 +479,9 @@ export function AppProvider({ children }) {
       sessionStorage.removeItem(STORAGE_KEYS.LAST_VIEW);
       sessionStorage.removeItem(STORAGE_KEYS.TF_DRAFT);
       sessionStorage.removeItem(STORAGE_KEYS.TF_CREATE_OPEN);
+      sessionStorage.removeItem(STORAGE_KEYS.TF_TAB);
+      sessionStorage.removeItem(STORAGE_KEYS.OPP_TAB);
+      sessionStorage.removeItem(STORAGE_KEYS.ARENA_MODE);
       [
         CACHED_USER_KEY,
         STORAGE_KEYS.PROFILE,
@@ -514,13 +515,11 @@ export function AppProvider({ children }) {
     setInterviewDashboard(null);
     setPlaygroundData({ programs: [], solvedChallengeIds: [] });
     setContestsBundle({
-      upcoming: [],
-      past: [],
-      joinedIds: [],
+      contests: [],
+      myJoinedIds: [],
       results: [],
-      custom: [],
       ratingHistory: [],
-      lastSyncedAt: null,
+      performance: {},
     });
     setSkillpath({
       hasGenerated: false,
@@ -808,6 +807,8 @@ export function AppProvider({ children }) {
 
   const persistProfile = useCallback(
     async (nextProfile) => {
+      const prevProfile = userProfile;
+      const prevUser = user;
       setUserProfile(nextProfile);
       setUser((prev) => (prev ? { ...prev, name: nextProfile.name, email: nextProfile.email } : prev));
       try {
@@ -818,13 +819,20 @@ export function AppProvider({ children }) {
       if (hasAuthSession) {
         const res = await apiRequest("/api/profile", { method: "PUT", body: nextProfile });
         if (!res.ok) {
+          setUserProfile(prevProfile);
+          setUser(prevUser);
+          try {
+            localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(prevProfile));
+          } catch {
+            // ignore
+          }
           showToast(res.data?.error || "Could not save profile to server.");
           return res;
         }
       }
       return { ok: true };
     },
-    [hasAuthSession, showToast]
+    [hasAuthSession, showToast, userProfile, user]
   );
 
   const persistSkillPath = useCallback(
@@ -840,10 +848,15 @@ export function AppProvider({ children }) {
   const refreshTeamForgeData = useCallback(async () => {
     const res = await apiRequest("/api/teamforge");
     if (res.ok && res.data) {
-      if (Array.isArray(res.data.listings)) {
-        setTfListings(res.data.listings);
+      const nextListings = Array.isArray(res.data.teamforge)
+        ? res.data.teamforge
+        : Array.isArray(res.data.listings)
+          ? res.data.listings
+          : null;
+      if (nextListings) {
+        setTfListings(nextListings);
         try {
-          localStorage.setItem(STORAGE_KEYS.TF_STORAGE, JSON.stringify(res.data.listings));
+          localStorage.setItem(STORAGE_KEYS.TF_STORAGE, JSON.stringify(nextListings));
         } catch {
           // ignore
         }
@@ -856,10 +869,11 @@ export function AppProvider({ children }) {
           // ignore
         }
       }
-      if (res.data.invites) {
+      const nextInvites = res.data.teamInvites || res.data.invites;
+      if (nextInvites && typeof nextInvites === "object") {
         setTfInvites({
-          received: Array.isArray(res.data.invites.received) ? res.data.invites.received : [],
-          sent: Array.isArray(res.data.invites.sent) ? res.data.invites.sent : [],
+          received: Array.isArray(nextInvites.received) ? nextInvites.received : [],
+          sent: Array.isArray(nextInvites.sent) ? nextInvites.sent : [],
         });
       }
     }
@@ -869,9 +883,10 @@ export function AppProvider({ children }) {
   const refreshTeamForgeInvites = useCallback(async () => {
     const res = await apiRequest("/api/teamforge/invites");
     if (res.ok && res.data) {
+      const nextInvites = res.data.invites && typeof res.data.invites === "object" ? res.data.invites : res.data;
       setTfInvites({
-        received: Array.isArray(res.data.received) ? res.data.received : [],
-        sent: Array.isArray(res.data.sent) ? res.data.sent : [],
+        received: Array.isArray(nextInvites.received) ? nextInvites.received : [],
+        sent: Array.isArray(nextInvites.sent) ? nextInvites.sent : [],
       });
     }
     return res;
@@ -881,10 +896,27 @@ export function AppProvider({ children }) {
     async (forceRefresh = false) => {
       const endpoint = forceRefresh ? "/api/contests/sync" : "/api/contests";
       const res = await apiRequest(endpoint, { method: forceRefresh ? "POST" : "GET" });
-      if (res.ok && res.data?.bundle) {
-        setContestsBundle((prev) => ({ ...prev, ...res.data.bundle }));
-      } else if (res.ok && res.data?.upcoming) {
-        setContestsBundle((prev) => ({ ...prev, ...res.data }));
+      if (res.ok && res.data) {
+        const nextBundle = res.data.bundle || (Array.isArray(res.data.contests) ? res.data : null);
+        if (nextBundle) {
+          setContestsBundle((prev) => ({
+            ...prev,
+            contests: Array.isArray(nextBundle.contests) ? nextBundle.contests : prev.contests,
+            myJoinedIds: Array.isArray(nextBundle.myJoinedIds) ? nextBundle.myJoinedIds : prev.myJoinedIds,
+            results: Array.isArray(nextBundle.results) ? nextBundle.results : prev.results,
+            ratingHistory: Array.isArray(nextBundle.ratingHistory) ? nextBundle.ratingHistory : prev.ratingHistory,
+            performance: nextBundle.performance || prev.performance,
+            sourceInfo: nextBundle.sourceInfo || prev.sourceInfo,
+          }));
+        }
+        if (Array.isArray(res.data.notifications)) {
+          setNotifications(res.data.notifications);
+          try {
+            localStorage.setItem(STORAGE_KEYS.NOTIFS, JSON.stringify(res.data.notifications));
+          } catch {
+            // ignore
+          }
+        }
       }
       return res;
     },

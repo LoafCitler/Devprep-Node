@@ -160,8 +160,11 @@ export default function ArenaInterviewView() {
         body: {
           questionId: activeQ.id,
           answerText: answerText.trim(),
-          code: activeQ.codingProblem ? dsaCode : undefined,
-          language: activeQ.codingProblem ? dsaLang : undefined,
+          codeText: activeQ.codingProblem ? dsaCode : "",
+          codeLanguage: activeQ.codingProblem ? dsaLang : "",
+          executionResult: activeQ.codingProblem ? dsaExecOut : null,
+          inputMode: micActive ? "Voice" : "Text",
+          elapsedSeconds: elapsedSec,
         },
       }
     );
@@ -187,7 +190,7 @@ export default function ArenaInterviewView() {
     if (!sessionPayload?.session?.id) return;
     const res = await apiRequest(
       `/api/interview/sessions/${encodeURIComponent(sessionPayload.session.id)}/skip`,
-      { method: "POST" }
+      { method: "POST", body: { questionId: activeQ?.id || "" } }
     );
     if (res.ok && res.data) {
       const nextPayload = res.data.payload || res.data;
@@ -207,7 +210,7 @@ export default function ArenaInterviewView() {
     setPaused(next);
     await apiRequest(
       `/api/interview/sessions/${encodeURIComponent(sessionPayload.session.id)}/pause`,
-      { method: "POST", body: { paused: next } }
+      { method: "PATCH", body: { status: next ? "paused" : "in_progress", elapsedSeconds: elapsedSec } }
     );
   };
 
@@ -216,7 +219,7 @@ export default function ArenaInterviewView() {
     setSubmitting(true);
     const res = await apiRequest(
       `/api/interview/sessions/${encodeURIComponent(sessionPayload.session.id)}/finish`,
-      { method: "POST" }
+      { method: "POST", body: { elapsedSeconds: elapsedSec } }
     );
     setSubmitting(false);
     if (res.ok && res.data) {
@@ -235,7 +238,7 @@ export default function ArenaInterviewView() {
       `/api/interview/sessions/${encodeURIComponent(sessionPayload.session.id)}/code-run`,
       {
         method: "POST",
-        body: { questionId: activeQ.id, language: dsaLang, code: dsaCode },
+        body: { problemId: activeQ.codingProblem.id, language: dsaLang, code: dsaCode },
       }
     );
     if (res.ok) setDsaExecOut(res.data);
@@ -361,6 +364,7 @@ export default function ArenaInterviewView() {
   };
 
   const viewPastSession = async (sid) => {
+    if (!sid) return;
     const res = await apiRequest(`/api/interview/sessions/${encodeURIComponent(sid)}`);
     if (res.ok && res.data) {
       const payload = res.data.payload || res.data;
@@ -368,6 +372,8 @@ export default function ArenaInterviewView() {
         setReportPayload(payload);
         setTab("report");
       } else {
+        setElapsedSec(Number(payload.session?.elapsedSeconds || 0));
+        setPaused(payload.session?.status === "paused");
         setSessionPayload(payload);
         setTab("room");
       }
@@ -536,7 +542,7 @@ export default function ArenaInterviewView() {
                     <input
                       type="checkbox"
                       checked={d.notifPrefs?.reminders !== false}
-                      onChange={(e) => updatePref({ reminders: e.target.checked })}
+                      onChange={(e) => updatePref({ notifPrefs: { reminders: e.target.checked } })}
                     />
                     Enable Prep &amp; Weak-Topic Notifications
                   </label>
@@ -923,7 +929,7 @@ export default function ArenaInterviewView() {
               <input
                 type="file"
                 className="iv-file-input"
-                accept=".pdf,.txt,.md,.doc,.docx"
+                accept=".pdf,.txt"
                 onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
               />
               <button type="submit" className="btn-opp-pri" style={{ flex: "0 0 auto" }} disabled={!resumeFile || uploadingResume}>
@@ -1375,7 +1381,7 @@ export default function ArenaInterviewView() {
                         const x = Math.round(40 + (i / (completedHist.length - 1)) * 540);
                         const y = Math.round(140 - (Number(h.overallScore) / 100) * 110);
                         return (
-                          <g key={h.id}>
+                          <g key={h.sessionId || h.id || i}>
                             <circle cx={x} cy={y} r="4.5" fill="currentColor" />
                             <text x={x} y={y - 9} textAnchor="middle" fontSize="11" fill="currentColor">
                               {h.overallScore}%
@@ -1393,7 +1399,7 @@ export default function ArenaInterviewView() {
 
                 <div className="opp-grid">
                   {d.history.map((h) => (
-                    <article key={h.id} className="opp-card-rich">
+                    <article key={h.sessionId || h.id} className="opp-card-rich">
                       <div className="opp-card-top">
                         <span className="opp-org-name">{h.interviewType || "Mock Interview"}</span>
                         <span className="opp-status-pill">{h.status}</span>
@@ -1403,7 +1409,7 @@ export default function ArenaInterviewView() {
                         Score: <strong>{h.overallScore != null ? `${h.overallScore}%` : "—"}</strong>
                       </p>
                       <div className="opp-card-actions">
-                        <button type="button" className="btn-opp-sec" onClick={() => viewPastSession(h.id)}>
+                        <button type="button" className="btn-opp-sec" onClick={() => viewPastSession(h.sessionId || h.id)}>
                           {h.status === "completed" ? "View Report" : "Resume"}
                         </button>
                       </div>

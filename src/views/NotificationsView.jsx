@@ -26,8 +26,8 @@ export default function NotificationsView() {
   const filtered = notifications.filter((n) => {
     const isUnread = Boolean(n.unread);
     if (filter === "unread") return isUnread;
-    if (filter === "hackathon") return n.type === "hackathon";
-    if (filter === "team") return n.type === "team";
+    if (filter === "hackathon") return n.type === "hackathon" || n.type === "job";
+    if (filter === "team") return n.type === "team" || n.type === "contest" || n.type === "interview";
     return true;
   });
 

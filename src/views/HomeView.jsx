@@ -40,7 +40,7 @@ export default function HomeView() {
               <button type="button" className="btn-hero-primary" id="hero-start-btn" onClick={() => (hasAccess ? navigateTo("dashboard") : openLoginPage({ defaultMode: "signup" }))}>
                 Start Your Dev Journey <span aria-hidden="true">&rarr;</span>
               </button>
-              <button type="button" className="btn-hero-secondary" id="hero-opportunities-btn">
+              <button type="button" className="btn-hero-secondary" id="hero-opportunities-btn" onClick={() => navigateTo("opportunities")}>
                 Explore Opportunities
               </button>
             </div>

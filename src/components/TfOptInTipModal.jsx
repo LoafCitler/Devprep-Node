@@ -18,7 +18,7 @@ export default function TfOptInTipModal() {
     setTfOptInTipOpen(false);
     await persistQuickSetting({
       teamforgeRecommendTipSeen: true,
-      ...(enable ? { teamforgeRecommendOptIn: true, teamforgeShareEmail: showEmail } : {}),
+      ...(enable ? { teamforgeRecommendOptIn: true, teamforgeShowEmailOnRecommend: showEmail } : {}),
     });
     if (enable) {
       showToast("TeamForge recommendations enabled! You can update sharing anytime.");

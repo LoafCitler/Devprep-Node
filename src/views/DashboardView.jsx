@@ -7,6 +7,7 @@ export default function DashboardView() {
     arenaProblems,
     arenaStars,
     tfListings,
+    tfInvites,
     tfAppliedMap,
     openOppModal,
     setTfPrefillHackathon,
@@ -23,11 +24,15 @@ export default function DashboardView() {
     .map((id) => arenaProblems.find((p) => Number(p.id) === id))
     .filter(Boolean);
 
+  const acceptedInviteIds = new Set(
+    (tfInvites?.received || []).filter((x) => x.status === "accepted").map((x) => x.listingId)
+  );
   const openTeams = tfListings
     .filter((t) => {
-      const full = Number(t.currentMembers || 1) >= Number(t.maxMembers || 4);
-      const expired = t.isExpired || isTfDeadlineExpired(t.deadline);
-      return !t.isMine && !t.isMember && !t.isJoined && !expired && !full;
+      const full = Boolean(t.isFull || Number(t.currentMembers || 0) >= Math.max(1, Number(t.maxMembers || 1)));
+      const expired = Boolean(t.isExpired || isTfDeadlineExpired(t.deadline));
+      const joined = Boolean(t.isMember || t.isJoined || acceptedInviteIds.has(t.id));
+      return !t.isMine && !joined && !expired && !full;
     })
     .slice(0, 3);
 
@@ -284,7 +289,11 @@ export default function DashboardView() {
                   const applied = Boolean(tfAppliedMap[t.id]);
                   const badgeText = applied ? "Applied ✓" : "Open";
                   const badgeCls = applied ? "green" : "rose";
-                  const roles = Array.isArray(t.neededRoles) ? t.neededRoles : [];
+                  const roles = Array.isArray(t.openRoles)
+                    ? t.openRoles
+                    : Array.isArray(t.neededRoles)
+                      ? t.neededRoles
+                      : [];
                   return (
                     <div key={t.id} className="dt-card">
                       <div className="dt-top">

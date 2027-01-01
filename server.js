@@ -747,6 +747,133 @@ async function serializeTeamListing(row, currentUserId, pendingReqCount = null) 
   };
 }
 
+function normalizeRoadmapModule(m) {
+  return {
+    title: String(m?.title || "Module").trim() || "Module",
+    detail: String(m?.detail || "").trim(),
+    done: Boolean(m?.done),
+  };
+}
+
+function normalizeRoadmapEntry(raw, fallbackIdx = 0) {
+  if (!raw || typeof raw !== "object") return null;
+  const title = String(raw.title || "").trim() || `Roadmap ${fallbackIdx + 1}`;
+  const level = String(raw.level || "Beginner").trim() || "Beginner";
+  const timeline = String(raw.timeline || "4 Weeks").trim() || "4 Weeks";
+  const source = raw.source === "custom" ? "custom" : raw.source === "ai" ? "ai" : /custom|manual/i.test(level) ? "custom" : "ai";
+  const modules = Array.isArray(raw.modules) ? raw.modules.map(normalizeRoadmapModule) : [];
+  const id = String(raw.id || "").trim() || `rm-${Date.now()}-${fallbackIdx}`;
+  return {
+    id,
+    title,
+    level,
+    timeline,
+    source,
+    modules,
+    updatedAt: raw.updatedAt || null,
+  };
+}
+
+function normalizeSkillpathRow(spRow) {
+  if (!spRow) {
+    return {
+      hasGenerated: false,
+      title: "",
+      level: "Beginner",
+      timeline: "4 Weeks",
+      modules: [],
+      activeId: null,
+      roadmaps: [],
+    };
+  }
+  const parsed = safeParseJson(spRow.modules_json, []);
+  let roadmaps = [];
+  let activeId = null;
+
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && Array.isArray(parsed.roadmaps)) {
+    roadmaps = parsed.roadmaps.map((r, i) => normalizeRoadmapEntry(r, i)).filter(Boolean);
+    activeId = parsed.activeId || null;
+  } else if (Array.isArray(parsed) && (spRow.has_generated || parsed.length > 0)) {
+    const legacy = normalizeRoadmapEntry(
+      {
+        id: "rm-legacy",
+        title: spRow.title || "Custom Learning Path",
+        level: spRow.level || "Beginner",
+        timeline: spRow.timeline || "4 Weeks",
+        modules: parsed,
+        updatedAt: spRow.updated_at || null,
+      },
+      0
+    );
+    if (legacy) {
+      roadmaps = [legacy];
+      activeId = legacy.id;
+    }
+  }
+
+  const active = roadmaps.find((r) => r.id === activeId) || roadmaps[0] || null;
+  return {
+    hasGenerated: Boolean(active),
+    title: active?.title || "",
+    level: active?.level || "Beginner",
+    timeline: active?.timeline || "4 Weeks",
+    modules: active?.modules || [],
+    activeId: active?.id || null,
+    roadmaps,
+  };
+}
+
+function buildSkillpathPersistPayload(body) {
+  let roadmaps = [];
+  let activeId = null;
+
+  if (Array.isArray(body?.roadmaps)) {
+    roadmaps = body.roadmaps.map((r, i) => normalizeRoadmapEntry(r, i)).filter(Boolean);
+    activeId = body.activeId || null;
+  } else if (body?.hasGenerated) {
+    const single = normalizeRoadmapEntry(
+      {
+        id: body.activeId || `rm-${Date.now()}`,
+        title: body.title || "Custom Learning Path",
+        level: body.level || "Beginner",
+        timeline: body.timeline || "4 Weeks",
+        source: body.source,
+        modules: Array.isArray(body.modules) ? body.modules : [],
+        updatedAt: new Date().toISOString(),
+      },
+      0
+    );
+    if (single) {
+      roadmaps = [single];
+      activeId = single.id;
+    }
+  }
+
+  const active = roadmaps.find((r) => r.id === activeId) || roadmaps[0] || null;
+  const envelope = {
+    __devprep_roadmaps_v2: true,
+    activeId: active?.id || null,
+    roadmaps,
+  };
+
+  return {
+    hasGenerated: active ? 1 : 0,
+    title: active?.title || "",
+    level: active?.level || "Beginner",
+    timeline: active?.timeline || "4 Weeks",
+    modulesJson: JSON.stringify(envelope),
+    serialized: {
+      hasGenerated: Boolean(active),
+      title: active?.title || "",
+      level: active?.level || "Beginner",
+      timeline: active?.timeline || "4 Weeks",
+      modules: active?.modules || [],
+      activeId: active?.id || null,
+      roadmaps,
+    },
+  };
+}
+
 async function buildBootstrapPayload(userRow) {
   const uid = userRow.id;
   const user = serializeUser(userRow);
@@ -875,15 +1002,7 @@ async function buildBootstrapPayload(userRow) {
     unread: Boolean(n.unread),
   }));
 
-  const skillpath = spRow
-    ? {
-        hasGenerated: Boolean(spRow.has_generated),
-        title: spRow.title || "",
-        level: spRow.level || "Beginner",
-        timeline: spRow.timeline || "4 Weeks",
-        modules: safeParseJson(spRow.modules_json, []),
-      }
-    : null;
+  const skillpath = spRow ? normalizeSkillpathRow(spRow) : null;
 
   return {
     user,
@@ -4593,6 +4712,7 @@ async function handleRequest(req, res) {
     if (!auth) return sendJson(res, 401, { ok: false, error: "Unauthorized" });
     try {
       const b = await readJsonBody(req);
+      const next = buildSkillpathPersistPayload(b);
       await db.prepare(
         `INSERT INTO skillpath_roadmaps (user_id, has_generated, title, level, timeline, modules_json, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
@@ -4605,13 +4725,13 @@ async function handleRequest(req, res) {
            updated_at = CURRENT_TIMESTAMP`
       ).run(
         auth.row.id,
-        b.hasGenerated ? 1 : 0,
-        String(b.title || ""),
-        String(b.level || "Beginner"),
-        String(b.timeline || "4 Weeks"),
-        JSON.stringify(Array.isArray(b.modules) ? b.modules : [])
+        next.hasGenerated,
+        next.title,
+        next.level,
+        next.timeline,
+        next.modulesJson
       );
-      sendJson(res, 200, { ok: true });
+      sendJson(res, 200, { ok: true, skillpath: next.serialized });
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err.message });
     }

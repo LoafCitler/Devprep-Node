@@ -17,10 +17,21 @@ const STARTER_CHIPS = [
   "Build an Android app development roadmap with Kotlin",
 ];
 
+function makeRoadmapId() {
+  return `rm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
 export default function SkillPathView() {
   const { user, userProfile, skillpath, persistSkillPath, showToast } = useApp();
   const fullName = user?.name || userProfile?.name || "Developer";
   const firstName = fullName.split(" ")[0] || "Developer";
+
+  const skillpathRef = useRef(skillpath);
+  skillpathRef.current = skillpath;
+
+  const roadmaps = Array.isArray(skillpath.roadmaps) ? skillpath.roadmaps : [];
+  const activeRoadmap = roadmaps.find((r) => r.id === skillpath.activeId) || roadmaps[0] || null;
+  const hasActive = Boolean(activeRoadmap);
 
   const makeWelcome = () => ({
     role: "ai",
@@ -34,6 +45,8 @@ export default function SkillPathView() {
   const [busy, setBusy] = useState(false);
   const [manualTitle, setManualTitle] = useState("");
   const [manualDetail, setManualDetail] = useState("");
+  const [showNewCustom, setShowNewCustom] = useState(false);
+  const [newCustomTitle, setNewCustomTitle] = useState("");
   const streamRef = useRef(null);
   const abortRef = useRef(null);
 
@@ -43,24 +56,64 @@ export default function SkillPathView() {
     }
   }, [messages, busy]);
 
-  const stageLabel = skillpath.hasGenerated
+  const stageLabel = hasActive
     ? "Path Generated ✓"
     : pendingTopic
       ? "Step 2: Level & Timeline"
       : "Step 1: Chat";
 
+  const upsertAiRoadmap = async ({ title, level, timeline, modules }) => {
+    const latest = skillpathRef.current || {};
+    const list = Array.isArray(latest.roadmaps) ? latest.roadmaps : [];
+    const current = list.find((r) => r.id === latest.activeId) || list[0] || null;
+    const cleanTitle = String(title || "Custom Learning Path").trim() || "Custom Learning Path";
+    const normModules = (Array.isArray(modules) ? modules : []).map((m) => ({
+      title: m.title || "Module",
+      detail: m.detail || "",
+      done: Boolean(m.done),
+    }));
+    const nowIso = new Date().toISOString();
+
+    if (current && current.source === "ai" && current.title.trim().toLowerCase() === cleanTitle.toLowerCase()) {
+      const updated = list.map((r) =>
+        r.id === current.id
+          ? {
+              ...r,
+              title: cleanTitle,
+              level: level || r.level || "Beginner",
+              timeline: timeline || r.timeline || "4 Weeks",
+              modules: normModules,
+              updatedAt: nowIso,
+            }
+          : r
+      );
+      await persistSkillPath({ roadmaps: updated, activeId: current.id });
+      return cleanTitle;
+    }
+
+    const newEntry = {
+      id: makeRoadmapId(),
+      title: cleanTitle,
+      level: level || "Beginner",
+      timeline: timeline || "4 Weeks",
+      source: "ai",
+      modules: normModules,
+      updatedAt: nowIso,
+    };
+    await persistSkillPath({ roadmaps: [...list, newEntry], activeId: newEntry.id });
+    return cleanTitle;
+  };
+
   const generateRoadmap = async (topicText, detailsText = "") => {
     const { level, timeline } = detectLevelAndTimeline(`${topicText} ${detailsText}`);
     const built = buildCustomModules(topicText, level, timeline);
-    const nextSp = {
-      hasGenerated: true,
+    setPendingTopic("");
+    await upsertAiRoadmap({
       title: built.title,
       level,
       timeline,
       modules: built.modules,
-    };
-    setPendingTopic("");
-    await persistSkillPath(nextSp);
+    });
     setMessages((prev) => [
       ...prev,
       {
@@ -105,19 +158,13 @@ export default function SkillPathView() {
     if (live.ok) {
       const ai = live.data;
       if (ai.roadmap && Array.isArray(ai.roadmap.modules) && ai.roadmap.modules.length > 0) {
-        const nextSp = {
-          hasGenerated: true,
+        setPendingTopic("");
+        await upsertAiRoadmap({
           title: ai.roadmap.title || "Custom Learning Path",
           level: ai.roadmap.level || "Beginner",
           timeline: ai.roadmap.timeline || "4 Weeks",
-          modules: ai.roadmap.modules.map((m) => ({
-            title: m.title || "Module",
-            detail: m.detail || "",
-            done: Boolean(m.done),
-          })),
-        };
-        setPendingTopic("");
-        await persistSkillPath(nextSp);
+          modules: ai.roadmap.modules,
+        });
       }
       setMessages((prev) => [
         ...prev,
@@ -170,58 +217,87 @@ export default function SkillPathView() {
     setMessages((prev) => [...prev, { role: "ai", text: "⏹ Stopped.", replies: [] }]);
   };
 
-  const handleReset = async () => {
+  const handleReset = () => {
     setPendingTopic("");
     setMessages([makeWelcome()]);
-    await persistSkillPath({
-      hasGenerated: false,
-      title: "",
-      level: "Beginner",
-      timeline: "4 Weeks",
-      modules: [],
-    });
+    if (roadmaps.length > 0) {
+      showToast("Started a new chat — your saved roadmaps are kept on the right.");
+    }
+  };
+
+  const handleSwitchRoadmap = async (id) => {
+    if (!id || id === activeRoadmap?.id) return;
+    await persistSkillPath({ roadmaps, activeId: id });
+  };
+
+  const handleRemoveRoadmap = async () => {
+    if (!activeRoadmap) return;
+    if (!window.confirm(`Remove "${activeRoadmap.title}" roadmap?`)) return;
+    const remaining = roadmaps.filter((r) => r.id !== activeRoadmap.id);
+    const nextActive = remaining[0] || null;
+    await persistSkillPath({ roadmaps: remaining, activeId: nextActive?.id || null });
+    showToast(
+      nextActive
+        ? `Removed "${activeRoadmap.title}" — switched to "${nextActive.title}".`
+        : `Removed "${activeRoadmap.title}" roadmap.`
+    );
+  };
+
+  const updateActiveModules = async (nextModules) => {
+    if (!activeRoadmap) return;
+    const nextRoadmaps = roadmaps.map((r) =>
+      r.id === activeRoadmap.id
+        ? { ...r, modules: nextModules, updatedAt: new Date().toISOString() }
+        : r
+    );
+    await persistSkillPath({ roadmaps: nextRoadmaps, activeId: activeRoadmap.id });
   };
 
   const toggleModuleDone = async (idx) => {
-    const nextModules = skillpath.modules.map((m, i) => (i === idx ? { ...m, done: !m.done } : m));
-    await persistSkillPath({ ...skillpath, modules: nextModules });
+    if (!activeRoadmap) return;
+    const nextModules = (activeRoadmap.modules || []).map((m, i) => (i === idx ? { ...m, done: !m.done } : m));
+    await updateActiveModules(nextModules);
   };
 
   const removeModule = async (idx) => {
-    const nextModules = skillpath.modules.filter((_, i) => i !== idx);
-    await persistSkillPath({ ...skillpath, modules: nextModules });
+    if (!activeRoadmap) return;
+    const nextModules = (activeRoadmap.modules || []).filter((_, i) => i !== idx);
+    await updateActiveModules(nextModules);
   };
 
   const handleAddModule = async (e) => {
     e.preventDefault();
     const title = manualTitle.trim();
-    if (!title) return;
+    if (!title || !activeRoadmap) return;
     const nextModules = [
-      ...(skillpath.modules || []),
+      ...(activeRoadmap.modules || []),
       { title, detail: manualDetail.trim() || "Custom milestone", done: false },
     ];
-    await persistSkillPath({
-      ...skillpath,
-      hasGenerated: true,
-      title: skillpath.title || "Custom Learning Path",
-      modules: nextModules,
-    });
+    await updateActiveModules(nextModules);
     setManualTitle("");
     setManualDetail("");
     showToast("Module added to your roadmap.");
   };
 
-  const handleManualStart = async () => {
-    await persistSkillPath({
-      hasGenerated: true,
-      title: "My Custom Roadmap",
+  const handleCreateCustomRoadmap = async (e) => {
+    e?.preventDefault();
+    const title = newCustomTitle.trim() || (roadmaps.length > 0 ? `My Custom Roadmap ${roadmaps.length + 1}` : "My Custom Roadmap");
+    const newEntry = {
+      id: makeRoadmapId(),
+      title,
       level: "Custom",
       timeline: "Self-Paced",
+      source: "custom",
       modules: [{ title: "Week 1: Core Foundations", detail: "Edit or add modules below.", done: false }],
-    });
+      updatedAt: new Date().toISOString(),
+    };
+    await persistSkillPath({ roadmaps: [...roadmaps, newEntry], activeId: newEntry.id });
+    setNewCustomTitle("");
+    setShowNewCustom(false);
+    showToast(`Created "${title}" roadmap.`);
   };
 
-  const modules = skillpath.modules || [];
+  const modules = activeRoadmap?.modules || [];
   const doneCount = modules.filter((m) => m.done).length;
   const pct = modules.length ? Math.round((doneCount / modules.length) * 100) : 0;
 
@@ -281,7 +357,7 @@ export default function SkillPathView() {
               {busy && <AiChatBubble className="sp-msg agent" typing />}
             </div>
 
-            {!skillpath.hasGenerated && (
+            {(!hasActive || messages.length <= 1) && (
               <div className="sp-quick-prompts" id="sp-starter-chips">
                 {STARTER_CHIPS.map((prompt) => (
                   <button
@@ -332,7 +408,62 @@ export default function SkillPathView() {
           </div>
 
           <div className="dash-widget sp-roadmap-card">
-            {!skillpath.hasGenerated ? (
+            {hasActive && (
+              <div className="sp-switcher-wrap">
+                <div className="sp-switcher-head">
+                  <span className="sp-switcher-label">Saved Roadmaps ({roadmaps.length})</span>
+                  <button
+                    type="button"
+                    className="sp-new-rm-btn"
+                    onClick={() => setShowNewCustom((v) => !v)}
+                  >
+                    {showNewCustom ? "Cancel" : "+ New Custom"}
+                  </button>
+                </div>
+
+                {showNewCustom && (
+                  <form className="sp-new-custom-form" onSubmit={handleCreateCustomRoadmap}>
+                    <input
+                      type="text"
+                      className="lc-select"
+                      placeholder="Roadmap name (e.g. System Design Prep)"
+                      value={newCustomTitle}
+                      onChange={(e) => setNewCustomTitle(e.target.value)}
+                      autoFocus
+                    />
+                    <button type="submit" className="btn-opp-pri" style={{ flex: "0 0 auto", padding: "6px 12px" }}>
+                      Create
+                    </button>
+                  </form>
+                )}
+
+                <div className="sp-switcher-list" role="tablist" aria-label="Saved roadmaps">
+                  {roadmaps.map((rm) => {
+                    const rmMods = Array.isArray(rm.modules) ? rm.modules : [];
+                    const rmDone = rmMods.filter((m) => m.done).length;
+                    const isActive = rm.id === activeRoadmap?.id;
+                    return (
+                      <button
+                        key={rm.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        className={`sp-rm-pill${isActive ? " active" : ""}`}
+                        onClick={() => handleSwitchRoadmap(rm.id)}
+                        title={`${rm.title} (${rm.source === "custom" ? "Custom" : "AI"})`}
+                      >
+                        <span className="sp-rm-pill-title">{rm.title}</span>
+                        <span className="sp-rm-pill-meta">
+                          {rm.source === "custom" ? "Custom" : "AI"} &bull; {rmDone}/{rmMods.length}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {!hasActive ? (
               <div className="sp-empty-state" id="sp-empty-state">
                 <div className="sp-empty-ico" aria-hidden="true">
                   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -351,7 +482,7 @@ export default function SkillPathView() {
                   className="btn-opp-sec"
                   id="sp-manual-start-btn"
                   style={{ marginTop: 10, flex: "0 0 auto" }}
-                  onClick={handleManualStart}
+                  onClick={handleCreateCustomRoadmap}
                 >
                   + Build Custom Roadmap Manually
                 </button>
@@ -360,14 +491,30 @@ export default function SkillPathView() {
               <div className="sp-generated-path" id="sp-generated-path">
                 <div className="sp-path-header">
                   <div>
-                    <span className="dq-badge neutral" id="sp-path-meta">
-                      {skillpath.level} &bull; {skillpath.timeline}
-                    </span>
-                    <h3 id="sp-path-title">{skillpath.title || "Your Custom Learning Path"}</h3>
+                    <div className="sp-path-badges">
+                      <span className="dq-badge neutral" id="sp-path-meta">
+                        {activeRoadmap.level} &bull; {activeRoadmap.timeline}
+                      </span>
+                      <span className="sp-source-tag">
+                        {activeRoadmap.source === "custom" ? "Custom" : "AI Generated"}
+                      </span>
+                    </div>
+                    <h3 id="sp-path-title">{activeRoadmap.title || "Your Custom Learning Path"}</h3>
                   </div>
-                  <span className="sp-progress-pill" id="sp-progress-pct">
-                    {pct}% Done
-                  </span>
+                  <div className="sp-path-header-actions">
+                    <span className="sp-progress-pill" id="sp-progress-pct">
+                      {pct}% Done
+                    </span>
+                    <button
+                      type="button"
+                      className="sp-rm-remove-btn"
+                      id="sp-remove-roadmap-btn"
+                      title="Remove current roadmap"
+                      onClick={handleRemoveRoadmap}
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </div>
 
                 <div className="sp-progress-bar">

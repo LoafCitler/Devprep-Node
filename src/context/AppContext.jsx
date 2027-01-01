@@ -131,6 +131,8 @@ export function AppProvider({ children }) {
     level: "Beginner",
     timeline: "4 Weeks",
     modules: [],
+    activeId: null,
+    roadmaps: [],
   });
 
   // UI Chrome State
@@ -323,13 +325,28 @@ export function AppProvider({ children }) {
       const nextNotifs = Array.isArray(boot.notifications) ? boot.notifications : [];
       setNotifications(nextNotifs);
 
-      if (boot.skillpath && boot.skillpath.hasGenerated) {
+      if (boot.skillpath && (boot.skillpath.hasGenerated || (Array.isArray(boot.skillpath.roadmaps) && boot.skillpath.roadmaps.length > 0))) {
+        const roadmaps = Array.isArray(boot.skillpath.roadmaps) && boot.skillpath.roadmaps.length > 0
+          ? boot.skillpath.roadmaps
+          : [
+              {
+                id: boot.skillpath.activeId || "rm-legacy",
+                title: boot.skillpath.title || "Custom Learning Path",
+                level: boot.skillpath.level || "Beginner",
+                timeline: boot.skillpath.timeline || "4 Weeks",
+                source: /custom|manual/i.test(boot.skillpath.level || "") ? "custom" : "ai",
+                modules: Array.isArray(boot.skillpath.modules) ? boot.skillpath.modules : [],
+              },
+            ];
+        const active = roadmaps.find((r) => r.id === boot.skillpath.activeId) || roadmaps[0];
         setSkillpath({
-          hasGenerated: true,
-          title: boot.skillpath.title || "Custom Learning Path",
-          level: boot.skillpath.level || "Beginner",
-          timeline: boot.skillpath.timeline || "4 Weeks",
-          modules: Array.isArray(boot.skillpath.modules) ? boot.skillpath.modules : [],
+          hasGenerated: Boolean(active),
+          title: active?.title || "",
+          level: active?.level || "Beginner",
+          timeline: active?.timeline || "4 Weeks",
+          modules: Array.isArray(active?.modules) ? active.modules : [],
+          activeId: active?.id || null,
+          roadmaps,
         });
       } else {
         setSkillpath({
@@ -338,6 +355,8 @@ export function AppProvider({ children }) {
           level: "Beginner",
           timeline: "4 Weeks",
           modules: [],
+          activeId: null,
+          roadmaps: [],
         });
       }
 
@@ -527,6 +546,8 @@ export function AppProvider({ children }) {
       level: "Beginner",
       timeline: "4 Weeks",
       modules: [],
+      activeId: null,
+      roadmaps: [],
     });
     navigate("/");
     showToast("Signed out — visitor view restored.");
@@ -837,9 +858,20 @@ export function AppProvider({ children }) {
 
   const persistSkillPath = useCallback(
     async (nextSp) => {
-      setSkillpath(nextSp);
+      const roadmaps = Array.isArray(nextSp?.roadmaps) ? nextSp.roadmaps : [];
+      const active = roadmaps.find((r) => r.id === nextSp?.activeId) || roadmaps[0] || null;
+      const normalized = {
+        hasGenerated: Boolean(active),
+        title: active?.title || "",
+        level: active?.level || "Beginner",
+        timeline: active?.timeline || "4 Weeks",
+        modules: Array.isArray(active?.modules) ? active.modules : [],
+        activeId: active?.id || null,
+        roadmaps,
+      };
+      setSkillpath(normalized);
       if (hasAuthSession) {
-        await apiRequest("/api/skillpath", { method: "PUT", body: nextSp });
+        await apiRequest("/api/skillpath", { method: "PUT", body: normalized });
       }
     },
     [hasAuthSession]

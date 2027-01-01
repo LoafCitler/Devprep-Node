@@ -5594,6 +5594,144 @@ body.in-dashboard .site-header {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  gap: 12px;
+}
+
+.sp-switcher-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #8d9db0;
+}
+
+.sp-switcher-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sp-switcher-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+
+.sp-new-rm-btn {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #0f172a;
+  background: #f8fafc;
+  border: 1px solid #8d9db0;
+  border-radius: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.sp-new-rm-btn:hover {
+  background: #e2e8f0;
+}
+
+.sp-new-custom-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sp-new-custom-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sp-switcher-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sp-rm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid #8d9db0;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.sp-rm-pill:hover {
+  background: #eef2f6;
+}
+
+.sp-rm-pill.active {
+  background: #09090b;
+  border-color: #09090b;
+  color: #ffffff;
+}
+
+.sp-rm-pill-title {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-rm-pill-meta {
+  font-size: 10.5px;
+  font-weight: 600;
+  opacity: 0.78;
+  white-space: nowrap;
+}
+
+.sp-path-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sp-source-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #8d9db0;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.sp-path-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sp-rm-remove-btn {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #b91c1c;
+  background: #ffffff;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.sp-rm-remove-btn:hover {
+  background: #fef2f2;
+  border-color: #f87171;
 }
 
 .sp-empty-state {
@@ -7958,8 +8096,42 @@ body.dark-mode .sp-mod-top strong {
 }
 
 body.dark-mode .sp-empty-state p,
-body.dark-mode .sp-mod-sub {
+body.dark-mode .sp-mod-sub,
+body.dark-mode .sp-switcher-label {
   color: #a1a1aa;
+}
+
+body.dark-mode .sp-switcher-wrap {
+  border-bottom-color: #38383f;
+}
+
+body.dark-mode .sp-new-rm-btn,
+body.dark-mode .sp-rm-pill,
+body.dark-mode .sp-source-tag {
+  background: #18181b;
+  border-color: #38383f;
+  color: #f4f4f5;
+}
+
+body.dark-mode .sp-new-rm-btn:hover,
+body.dark-mode .sp-rm-pill:hover {
+  background: #27272a;
+}
+
+body.dark-mode .sp-rm-pill.active {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #000000;
+}
+
+body.dark-mode .sp-rm-remove-btn {
+  background: #18181b;
+  border-color: #7f1d1d;
+  color: #fca5a5;
+}
+
+body.dark-mode .sp-rm-remove-btn:hover {
+  background: #450a0a;
 }
 
 body.dark-mode .sp-chat-input-bar input {

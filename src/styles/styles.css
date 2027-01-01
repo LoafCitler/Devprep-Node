@@ -8240,6 +8240,55 @@ body.dark-mode .lc-page-btn.active {
   border-color: #ffffff;
 }
 
+body.dark-mode .lc-pick-one-btn {
+  background: #18181b;
+  border-color: #38383f;
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-pick-one-btn:hover {
+  background: #27272a;
+}
+
+body.dark-mode .lc-study-card.s1,
+body.dark-mode .lc-study-card.s2,
+body.dark-mode .lc-study-card.s3 {
+  background: #111114;
+  border: 1px solid #38383f;
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-study-card.s1:hover,
+body.dark-mode .lc-study-card.s2:hover,
+body.dark-mode .lc-study-card.s3:hover {
+  background: #18181b;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+body.dark-mode .lc-study-tag {
+  color: #a1a1aa;
+  opacity: 1;
+}
+
+body.dark-mode .lc-daily-badge {
+  background: #18181b;
+  border-color: #38383f;
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-cal-days i.today {
+  background: #ffffff;
+  color: #09090b;
+}
+
+body.dark-mode .lc-streak-txt {
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-ring-fg {
+  stroke: #ffffff;
+}
+
 body.dark-mode .opp-section-tabs,
 body.dark-mode .opp-search-box,
 body.dark-mode .opp-cat-pill,
@@ -9487,6 +9536,160 @@ body:not(.dark-mode) .lc-ide-select {
   background-position: right 8px center;
   border-color: #8d9db0;
   color: #0f172a;
+}
+
+/* Match Coding Arena IDE Dark Mode to DevPrep's monochrome dark theme */
+body.dark-mode .lc-ide-wrap {
+  background: #09090b;
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-ide-topbar,
+body.dark-mode .lc-pane {
+  background: #111114;
+  border-color: #38383f;
+  border-radius: 12px;
+}
+
+body.dark-mode .lc-pane-tabs,
+body.dark-mode .lc-editor-head {
+  background: #18181b;
+  border-bottom-color: #38383f;
+}
+
+body.dark-mode .lc-tab {
+  color: #a1a1aa;
+}
+
+body.dark-mode .lc-tab.active {
+  background: #27272a;
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-desc-footer,
+body.dark-mode .lc-editor-status {
+  background: #111114;
+  border-top-color: #38383f;
+  color: #a1a1aa;
+}
+
+body.dark-mode .lc-code-area,
+body.dark-mode .lc-line-gutter,
+body.dark-mode .lc-textarea {
+  background: #111114;
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-line-gutter {
+  border-right-color: #38383f;
+  color: #71717a;
+}
+
+body.dark-mode .lc-ide-title,
+body.dark-mode .lc-desc-body,
+body.dark-mode .lc-desc-head h2,
+body.dark-mode .lc-hint-toggle,
+body.dark-mode .lc-metric-card strong,
+body.dark-mode .lc-code-label {
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-nav-btn,
+body.dark-mode .lc-icon-sq,
+body.dark-mode .lc-run-btn,
+body.dark-mode .lc-timer-pill,
+body.dark-mode .lc-react-btn,
+body.dark-mode .lc-mini-btn,
+body.dark-mode .lc-case-btn,
+body.dark-mode .lc-ask-ai-btn,
+body.dark-mode .lc-auto-pill,
+body.dark-mode .lc-pill-chip {
+  background: #18181b;
+  border: 1px solid #38383f;
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-nav-btn:hover,
+body.dark-mode .lc-icon-sq:hover,
+body.dark-mode .lc-run-btn:hover,
+body.dark-mode .lc-timer-pill:hover,
+body.dark-mode .lc-react-btn:hover,
+body.dark-mode .lc-mini-btn:hover,
+body.dark-mode .lc-case-btn:hover,
+body.dark-mode .lc-ask-ai-btn:hover {
+  background: #27272a;
+}
+
+body.dark-mode .lc-case-btn.active,
+body.dark-mode .lc-react-btn.active {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #09090b;
+}
+
+body.dark-mode .lc-submit-btn {
+  background: #18181b;
+  border-color: #2cbb5d;
+  color: #2cbb5d;
+}
+
+body.dark-mode .lc-submit-btn:hover {
+  background: #2cbb5d;
+  color: #ffffff;
+}
+
+body.dark-mode .lc-ide-select {
+  background-color: #18181b;
+  border-color: #38383f;
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-case-box,
+body.dark-mode .lc-param-val,
+body.dark-mode .lc-metric-card,
+body.dark-mode .lc-sub-row,
+body.dark-mode .lc-example-box,
+body.dark-mode .lc-hint-text {
+  background: #18181b;
+  border: 1px solid #38383f;
+  color: #e4e4e7;
+}
+
+body.dark-mode .lc-hint-box {
+  border-top-color: #38383f;
+}
+
+body.dark-mode .lc-ai-banner {
+  background: #18181b;
+  border-color: #38383f;
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-ai-bubble.agent,
+body.dark-mode .lc-ai-chip {
+  background: #18181b;
+  border-color: #38383f;
+  color: #e4e4e7;
+}
+
+body.dark-mode .lc-ai-chip:hover {
+  background: #27272a;
+  color: #ffffff;
+}
+
+body.dark-mode .lc-ai-input {
+  background: #18181b;
+  border-color: #38383f;
+  color: #f4f4f5;
+}
+
+body.dark-mode .lc-ai-input:focus {
+  border-color: #f4f4f5;
+}
+
+body.dark-mode .lc-ai-send {
+  background: #ffffff;
+  color: #09090b;
 }
 
 /* Light/Dark Parity Polish for Coding Playground & AI Mock Interview */

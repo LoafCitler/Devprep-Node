@@ -8797,6 +8797,9 @@ body.dark-mode .tf-req-btn.accept {
 }
 
 .opp-card-rich .hack-tags,
+.tf-team-card .hack-tags,
+.lc-desc-body .hack-tags,
+#tf-mem-modal-body .hack-tags,
 #prof-card-skills,
 #opp-modal-body .hack-tags {
   gap: 6px;
@@ -8804,6 +8807,9 @@ body.dark-mode .tf-req-btn.accept {
 }
 
 .opp-card-rich .hack-tags span,
+.tf-team-card .hack-tags span,
+.lc-desc-body .hack-tags span,
+#tf-mem-modal-body .hack-tags span,
 #prof-card-skills span,
 #opp-modal-body .hack-tags span {
   font-size: 11.5px;
@@ -8816,13 +8822,15 @@ body.dark-mode .tf-req-btn.accept {
   line-height: 1.25;
 }
 
-.opp-card-rich .hack-tags span.tf-role-chip {
+.opp-card-rich .hack-tags span.tf-role-chip,
+.tf-team-card .hack-tags span.tf-role-chip {
   background: #09090b;
   color: #ffffff;
   border-color: #09090b;
 }
 
-.opp-card-rich .hack-tags span.tf-team-muted-chip {
+.opp-card-rich .hack-tags span.tf-team-muted-chip,
+.tf-team-card .hack-tags span.tf-team-muted-chip {
   background: #f8fafc;
   color: #64748b;
   border: 1px dashed #a3b1c0;
@@ -8894,6 +8902,9 @@ body.dark-mode .tf-field-hint {
 }
 
 body.dark-mode .opp-card-rich .hack-tags span,
+body.dark-mode .tf-team-card .hack-tags span,
+body.dark-mode .lc-desc-body .hack-tags span,
+body.dark-mode #tf-mem-modal-body .hack-tags span,
 body.dark-mode #prof-card-skills span,
 body.dark-mode #opp-modal-body .hack-tags span {
   background: #18181b;
@@ -8901,13 +8912,15 @@ body.dark-mode #opp-modal-body .hack-tags span {
   border-color: #38383f;
 }
 
-body.dark-mode .opp-card-rich .hack-tags span.tf-role-chip {
+body.dark-mode .opp-card-rich .hack-tags span.tf-role-chip,
+body.dark-mode .tf-team-card .hack-tags span.tf-role-chip {
   background: #ffffff;
   color: #09090b;
   border-color: #ffffff;
 }
 
-body.dark-mode .opp-card-rich .hack-tags span.tf-team-muted-chip {
+body.dark-mode .opp-card-rich .hack-tags span.tf-team-muted-chip,
+body.dark-mode .tf-team-card .hack-tags span.tf-team-muted-chip {
   background: #18181b;
   color: #a1a1aa;
   border-color: #38383f;

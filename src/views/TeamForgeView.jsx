@@ -840,13 +840,15 @@ export default function TeamForgeView() {
                   const allListedRoles = Array.isArray(item.neededRoles) ? item.neededRoles.filter(Boolean) : [];
                   const neededRoles = getOpenRoles(item);
                   const skills = Array.isArray(item.skills) ? item.skills.filter(Boolean) : [];
-                  const applicants = Number(item.applicants || 0);
                   const isExpired = Boolean(item.isExpired || isTfDeadlineExpired(item.deadline));
 
                   return (
                     <article key={item.id} className="opp-card-rich">
                       <div className="opp-card-top">
-                        <span className="tf-hack-banner">{item.hackathon}</span>
+                        <div className="tf-team-badges">
+                          <span className="tf-hack-banner">{item.hackathon}</span>
+                          <span className="tf-team-mode-pill">{item.mode || "Online"}</span>
+                        </div>
                         {item.isMine ? (
                           <span className={`tf-mine-badge${isExpired ? " expired" : ""}`}>
                             {isExpired ? "Expired • Hidden" : `Your Listing • ${st.joined}/${st.max}`}
@@ -863,7 +865,7 @@ export default function TeamForgeView() {
                       </div>
                       <h3>{item.project}</h3>
                       <div className="opp-org-name">
-                        Team Lead: {item.lead} &bull; {item.mode || "Online"} &bull;{" "}
+                        Team Lead: {item.lead} &bull;{" "}
                         {st.remaining > 0 ? `Needs ${st.remaining} more` : "Team Full"}
                         {item.updatedAt ? ` • Edited ${item.updatedAt}` : ""}
                       </div>
@@ -898,14 +900,12 @@ export default function TeamForgeView() {
                       </div>
                       <div className="opp-specs-grid">
                         <div className="opp-spec-item">
-                          <span>Deadline</span>
-                          <strong>{item.deadline ? formatTfDeadline(item.deadline) : "Open"}</strong>
+                          <span>Posted On</span>
+                          <strong>{formatTfDate(item.createdAt)}</strong>
                         </div>
                         <div className="opp-spec-item">
-                          <span>Requests</span>
-                          <strong>
-                            {applicants} {applicants === 1 ? "request" : "requests"}
-                          </strong>
+                          <span>Deadline</span>
+                          <strong>{item.deadline ? formatTfDeadline(item.deadline) : "Open"}</strong>
                         </div>
                       </div>
                       <div className="opp-card-actions">

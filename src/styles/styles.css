@@ -726,7 +726,7 @@ button {
 
 .mock-divider {
   height: 1px;
-  background: #eef2f6;
+  background: #8d9db0;
   margin: 2px 0;
 }
 
@@ -1780,7 +1780,7 @@ body.dark-mode .mock-redact-line {
   content: "";
   flex: 1;
   height: 1px;
-  background: #e2e8f0;
+  background: #8d9db0;
 }
 
 .auth-form {
@@ -3503,7 +3503,7 @@ body.in-dashboard .site-header {
 
 .dash-nav-divider {
   height: 1px;
-  background: #eef2f6;
+  background: #8d9db0;
   margin: 4px 4px;
 }
 
@@ -4383,7 +4383,7 @@ body.in-dashboard .site-header {
   right: 16px;
   bottom: 0;
   height: 1px;
-  background: #e2e8f0;
+  background: #8d9db0;
 }
 
 .dash-right-col .mentor-widget-compact {
@@ -7780,7 +7780,7 @@ body.dark-mode .dash-ai-tag {
 }
 
 body.dark-mode .dash-nav-divider {
-  background: #27272a;
+  background: #38383f;
 }
 
 body.dark-mode .dash-promo-card,
@@ -8654,7 +8654,7 @@ body.dark-mode .tf-req-btn.accept {
   flex-direction: column;
   gap: 12px;
   padding: 12px 0 4px;
-  border-top: 1px solid #cdd6e1;
+  border-top: 1px solid #8d9db0;
 }
 
 .tf-detail-group {
@@ -8665,7 +8665,7 @@ body.dark-mode .tf-req-btn.accept {
 
 .tf-detail-group + .tf-detail-group {
   padding-top: 11px;
-  border-top: 1px dashed #becad9;
+  border-top: 1px solid #8d9db0;
 }
 
 .tf-detail-label {
@@ -9074,7 +9074,7 @@ body.dark-mode .dash-right-col .dash-widget {
 }
 
 body.dark-mode .dash-right-col .dash-widget:not(:last-child)::after {
-  background: #27272a;
+  background: #38383f;
 }
 
 body.dark-mode .dash-search-box kbd {
@@ -9485,7 +9485,7 @@ body.dark-mode .auth-divider {
 
 body.dark-mode .auth-divider::before,
 body.dark-mode .auth-divider::after {
-  background: #27272a;
+  background: #38383f;
 }
 
 body.dark-mode .dot-sep {
@@ -10424,7 +10424,7 @@ body.in-dashboard:not(.dark-mode) .lc-cal-foot {
 
 body.in-dashboard:not(.dark-mode) .dash-nav-divider,
 body.in-dashboard:not(.dark-mode) .dash-right-col .dash-widget:not(:last-child)::after {
-  background: #cbd5e1;
+  background: #8d9db0;
 }
 
 /* ==================== TYPOGRAPHY & FONT-SIZE HARMONIZATION (MATCHES DEVPREP2) ==================== */
@@ -11252,6 +11252,49 @@ body.dark-mode .tf-rec-inv-pill.declined {
   border-color: #7f1d1d;
 }
 
+#tf-listings-panel .opp-grid {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 360px));
+}
+
+#tf-listings-panel .opp-card-rich {
+  max-width: 360px;
+}
+
+#tf-listings-panel .opp-specs-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+}
+
+#tf-listings-panel .opp-spec-item {
+  text-align: center;
+  padding: 0 8px;
+}
+
+#tf-listings-panel .opp-spec-item + .opp-spec-item {
+  border-left: 1px solid #8d9db0;
+}
+
+body.dark-mode #tf-listings-panel .opp-spec-item + .opp-spec-item {
+  border-left-color: #38383f;
+}
+
+@media (max-width: 480px) {
+  #tf-listings-panel .opp-specs-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  #tf-listings-panel .opp-spec-item + .opp-spec-item {
+    border-left: none;
+    border-top: 1px solid #8d9db0;
+    padding-top: 10px;
+  }
+
+  body.dark-mode #tf-listings-panel .opp-spec-item + .opp-spec-item {
+    border-top-color: #38383f;
+  }
+}
+
 .tf-invites-block .opp-grid {
   grid-template-columns: repeat(auto-fill, minmax(280px, 340px));
 }
@@ -11260,16 +11303,19 @@ body.dark-mode .tf-rec-inv-pill.declined {
   max-width: 340px;
 }
 
+#tf-listings-panel .tf-empty-card,
 .tf-invites-block .tf-empty-card {
   grid-column: 1 / -1;
   max-width: none;
 }
 
 @media (max-width: 640px) {
+  #tf-listings-panel .opp-grid,
   .tf-invites-block .opp-grid {
     grid-template-columns: 1fr;
   }
 
+  #tf-listings-panel .opp-card-rich,
   .tf-invites-block .opp-card-rich {
     max-width: none;
   }
@@ -11389,7 +11435,10 @@ body.dark-mode .mock-nav li.active {
   color: #ffffff;
 }
 
-body.dark-mode .mock-divider,
+body.dark-mode .mock-divider {
+  background: #38383f;
+}
+
 body.dark-mode .mock-user-card {
   border-color: #38383f;
 }
@@ -11951,6 +12000,7 @@ body:not(.dark-mode) .stat-ico.green {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
 }
 
 .tf-team-mode-pill {

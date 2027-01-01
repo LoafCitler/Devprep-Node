@@ -232,7 +232,7 @@ export default function DashboardView() {
                       </p>
                       <div className="dt-foot">
                         <span className="dt-apps">
-                          {t.currentMembers || 1}/{t.maxMembers || 4} members &bull; {t.applicants || 0} requests
+                          {t.currentMembers || 1}/{t.maxMembers || 4} members
                         </span>
                         <button type="button" className="btn-dt-apply" onClick={() => navigateTo("teamforge")}>
                           {applied ? "Applied ✓" : "View & Apply"}

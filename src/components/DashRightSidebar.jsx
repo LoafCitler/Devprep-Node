@@ -238,7 +238,6 @@ export default function DashRightSidebar() {
                         {joined}/{max} joined &bull; {remaining} left
                       </span>
                     </span>
-                    <span>{Number(item.applicants || 0)} req</span>
                   </div>
                 </div>
               );

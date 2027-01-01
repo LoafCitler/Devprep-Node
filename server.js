@@ -567,7 +567,41 @@ function buildJoinRequestNotifDesc(applicantRow, applicantName, role, note, isRe
   return `${cleanName} ${verb} for ${cleanRole}${metaSuffix}.${noteSnippet} Open Your Teams to view full shared details.`;
 }
 
-async function serializeTeamListing(row, currentUserId) {
+async function getTfPendingRequestCountsMap() {
+  const rows = await db
+    .prepare(
+      `SELECT listing_id, COUNT(*) AS cnt
+       FROM teamforge_requests
+       WHERE COALESCE(status, 'pending') = 'pending'
+       GROUP BY listing_id`
+    )
+    .all();
+  const map = new Map();
+  for (const r of rows) {
+    map.set(r.listing_id, Number(r.cnt || 0));
+  }
+  return map;
+}
+
+async function getTfPendingRequestCount(listingId) {
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) AS cnt FROM teamforge_requests
+       WHERE listing_id = ? AND COALESCE(status, 'pending') = 'pending'`
+    )
+    .get(listingId);
+  return Number(row?.cnt || 0);
+}
+
+async function syncTfListingApplicants(listingId) {
+  const count = await getTfPendingRequestCount(listingId);
+  await db
+    .prepare("UPDATE teamforge_listings SET applicants = ? WHERE id = ?")
+    .run(count, listingId);
+  return count;
+}
+
+async function serializeTeamListing(row, currentUserId, pendingReqCount = null) {
   const isMine = Boolean(currentUserId && row.creator_user_id === currentUserId);
   const requests = isMine
     ? (await db.prepare(
@@ -676,6 +710,12 @@ async function serializeTeamListing(row, currentUserId) {
     memberRoleValues
   );
 
+  const applicants = isMine
+    ? requests.filter((r) => (r.status || "pending") === "pending").length
+    : pendingReqCount !== null && pendingReqCount !== undefined
+      ? Number(pendingReqCount)
+      : await getTfPendingRequestCount(row.id);
+
   return {
     id: row.id,
     hackathon: row.hackathon,
@@ -695,7 +735,7 @@ async function serializeTeamListing(row, currentUserId) {
     skills: safeParseJson(row.skills_json, []),
     description: row.description,
     contact: isMine || isMember ? row.contact || "" : "",
-    applicants: row.applicants || 0,
+    applicants,
     createdAt: row.created_at || null,
     updatedAt: row.updated_at || undefined,
     isMine,
@@ -719,6 +759,7 @@ async function buildBootstrapPayload(userRow) {
     customOppRows,
     oppRows,
     tfRows,
+    pendingReqCounts,
     appliedRows,
     contestsBundle,
     playgroundData,
@@ -738,6 +779,7 @@ async function buildBootstrapPayload(userRow) {
     db.prepare("SELECT * FROM custom_opportunities ORDER BY created_at DESC, rowid DESC").all(),
     db.prepare("SELECT opp_key FROM saved_opportunities WHERE user_id = ?").all(uid),
     db.prepare("SELECT * FROM teamforge_listings ORDER BY created_at DESC, rowid DESC").all(),
+    getTfPendingRequestCountsMap(),
     db.prepare(
       `SELECT listing_id FROM teamforge_requests
        WHERE applicant_user_id = ? AND COALESCE(status, 'pending') IN ('pending', 'accepted')`
@@ -815,7 +857,9 @@ async function buildBootstrapPayload(userRow) {
   const savedOpps = {};
   for (const r of oppRows) savedOpps[r.opp_key] = true;
 
-  const allTeamforge = await Promise.all(tfRows.map((r) => serializeTeamListing(r, uid)));
+  const allTeamforge = await Promise.all(
+    tfRows.map((r) => serializeTeamListing(r, uid, pendingReqCounts.get(r.id) || 0))
+  );
   const teamforge = allTeamforge.filter((item) => item.isMine || item.isMember || (!item.isExpired && !item.isFull));
 
   const appliedMap = {};
@@ -2968,11 +3012,14 @@ async function handleRequest(req, res) {
     const auth = await getAuthUser(req);
     if (!auth) return sendJson(res, 401, { ok: false, error: "Unauthorized" });
     try {
-      const [tfRows, teamInvites] = await Promise.all([
+      const [tfRows, pendingReqCounts, teamInvites] = await Promise.all([
         db.prepare("SELECT * FROM teamforge_listings ORDER BY created_at DESC, rowid DESC").all(),
+        getTfPendingRequestCountsMap(),
         getUserTeamForgeInvites(auth.row.id),
       ]);
-      const allTeamforge = await Promise.all(tfRows.map((r) => serializeTeamListing(r, auth.row.id)));
+      const allTeamforge = await Promise.all(
+        tfRows.map((r) => serializeTeamListing(r, auth.row.id, pendingReqCounts.get(r.id) || 0))
+      );
       const teamforge = allTeamforge.filter((item) => item.isMine || item.isMember || (!item.isExpired && !item.isFull));
       sendJson(res, 200, { ok: true, teamforge, teamInvites });
     } catch (err) {
@@ -3060,6 +3107,7 @@ async function handleRequest(req, res) {
             listing.id,
             auth.row.id
           );
+          await syncTfListingApplicants(listing.id);
         }
         await db.prepare("UPDATE teamforge_invites SET status = ? WHERE id = ?").run(nextStatus, inviteId);
 
@@ -3460,6 +3508,11 @@ async function handleRequest(req, res) {
             Math.min(target.max_members, target.current_members + 1),
             listingId
           );
+          await db.prepare("UPDATE teamforge_requests SET status = 'accepted' WHERE listing_id = ? AND applicant_user_id = ?").run(
+            listingId,
+            auth.row.id
+          );
+          await syncTfListingApplicants(listingId);
           if (target.creator_user_id && target.creator_user_id !== auth.row.id) {
             await db.prepare(
               `INSERT INTO notifications (id, user_id, type, title, desc, time_label, nav, unread)
@@ -3501,7 +3554,7 @@ async function handleRequest(req, res) {
             String(b.role || "Developer"),
             String(b.note || "")
           );
-          await db.prepare("UPDATE teamforge_listings SET applicants = applicants + 1 WHERE id = ?").run(listingId);
+          await syncTfListingApplicants(listingId);
           if (target.creator_user_id && target.creator_user_id !== auth.row.id) {
             await db.prepare(
               `INSERT INTO notifications (id, user_id, type, title, desc, time_label, nav, unread)
@@ -3524,7 +3577,7 @@ async function handleRequest(req, res) {
             String(b.note || ""),
             dup.id
           );
-          await db.prepare("UPDATE teamforge_listings SET applicants = applicants + 1 WHERE id = ?").run(listingId);
+          await syncTfListingApplicants(listingId);
           if (target.creator_user_id && target.creator_user_id !== auth.row.id) {
             await db.prepare(
               `INSERT INTO notifications (id, user_id, type, title, desc, time_label, nav, unread)
@@ -3564,6 +3617,7 @@ async function handleRequest(req, res) {
         const nextStatus = decision === "accept" ? "accepted" : "rejected";
         const prevStatus = String(reqRow.status || "pending");
         await db.prepare("UPDATE teamforge_requests SET status = ? WHERE id = ?").run(nextStatus, reqId);
+        await syncTfListingApplicants(listingId);
 
         if (nextStatus === "accepted" && prevStatus !== "accepted") {
           const nextCount = Math.min(existing.max_members, existing.current_members + 1);

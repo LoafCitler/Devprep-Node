@@ -1,4 +1,4 @@
-const CACHE_VERSION = "devprep-react-pwa-v1";
+const CACHE_VERSION = "devprep-react-pwa-v2";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
@@ -94,7 +94,10 @@ self.addEventListener("fetch", (event) => {
   // Network-first strategy: always deliver fresh code when online, fallback to cache offline.
   event.respondWith(
     fetch(request)
-      .then((response) => {
+      .then(async (response) => {
+        if (response.status === 404 && url.pathname.startsWith("/assets/")) {
+          response = await fetch(request.url, { cache: "reload" });
+        }
         if (isCacheableResponse(response)) {
           const copy = response.clone();
           caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => {});

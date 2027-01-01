@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import AppShell from "./components/AppShell";
+import ErrorBoundary from "./components/ErrorBoundary";
 import LoadingScreen from "./components/LoadingScreen";
 import OppDetailModal from "./components/OppDetailModal";
 import PwaGuideModal from "./components/PwaGuideModal";
@@ -50,32 +51,34 @@ export default function App() {
       <ToastBanner />
 
       <main id="app-main">
-        <Suspense fallback={LoadingFallback}>
-          <Routes>
-            <Route path="/" element={<HomeView />} />
-            <Route path="/login" element={<LoginView />} />
+        <ErrorBoundary>
+          <Suspense fallback={LoadingFallback}>
+            <Routes>
+              <Route path="/" element={<HomeView />} />
+              <Route path="/login" element={<LoginView />} />
 
-            <Route element={<ProtectedShell />}>
-              <Route path="/dashboard" element={<DashboardView />} />
-              <Route path="/skillpath" element={<SkillPathView />} />
-              <Route path="/skillpath/ai-interview" element={<ArenaInterviewView />} />
-              <Route path="/coding-arena" element={<Navigate to="/coding-arena/practice" replace />} />
-              <Route path="/coding-arena/practice" element={<ArenaPracticeView />} />
-              <Route path="/coding-arena/contests" element={<ArenaContestsView />} />
-              <Route path="/coding-arena/playground" element={<ArenaPlaygroundView />} />
-              <Route path="/coding-arena/ai-interview" element={<Navigate to="/skillpath/ai-interview" replace />} />
-              <Route path="/opportunities" element={<OpportunitiesView />} />
-              <Route path="/teamforge" element={<TeamForgeView />} />
-              <Route path="/progress" element={<ProgressView />} />
-              <Route path="/saved" element={<SavedView />} />
-              <Route path="/notifications" element={<NotificationsView />} />
-              <Route path="/settings" element={<SettingsView />} />
-              <Route path="/profile" element={<ProfileView />} />
-            </Route>
+              <Route element={<ProtectedShell />}>
+                <Route path="/dashboard" element={<DashboardView />} />
+                <Route path="/skillpath" element={<SkillPathView />} />
+                <Route path="/skillpath/ai-interview" element={<ArenaInterviewView />} />
+                <Route path="/coding-arena" element={<Navigate to="/coding-arena/practice" replace />} />
+                <Route path="/coding-arena/practice" element={<ArenaPracticeView />} />
+                <Route path="/coding-arena/contests" element={<ArenaContestsView />} />
+                <Route path="/coding-arena/playground" element={<ArenaPlaygroundView />} />
+                <Route path="/coding-arena/ai-interview" element={<Navigate to="/skillpath/ai-interview" replace />} />
+                <Route path="/opportunities" element={<OpportunitiesView />} />
+                <Route path="/teamforge" element={<TeamForgeView />} />
+                <Route path="/progress" element={<ProgressView />} />
+                <Route path="/saved" element={<SavedView />} />
+                <Route path="/notifications" element={<NotificationsView />} />
+                <Route path="/settings" element={<SettingsView />} />
+                <Route path="/profile" element={<ProfileView />} />
+              </Route>
 
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
       </main>
 
       <OppDetailModal />

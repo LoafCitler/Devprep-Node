@@ -6939,6 +6939,7 @@ body.dark-mode .ai-stop-btn:hover {
 }
 
 .lc-editor-pane {
+  flex: 1 1 auto;
   min-height: 365px;
 }
 
@@ -7051,6 +7052,7 @@ body.dark-mode .ai-stop-btn:hover {
 }
 
 .lc-console-pane {
+  flex: 0 0 auto;
   min-height: 215px;
 }
 

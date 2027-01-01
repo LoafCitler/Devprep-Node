@@ -52,7 +52,8 @@ export default function ArenaPracticeView() {
   const [mode, setMode] = useState(() => {
     try {
       const saved = sessionStorage.getItem(STORAGE_KEYS.ARENA_MODE);
-      if (saved === "problems" || saved === "tracker" || saved === "ide") return saved;
+      if (saved === "problems" || saved === "tracker") return saved;
+      if (saved === "ide" && activeArenaProblemId) return "ide";
     } catch {
       // ignore
     }
@@ -61,11 +62,14 @@ export default function ArenaPracticeView() {
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(STORAGE_KEYS.ARENA_MODE, mode);
+      sessionStorage.setItem(
+        STORAGE_KEYS.ARENA_MODE,
+        mode === "ide" && !activeArenaProblemId ? "problems" : mode
+      );
     } catch {
       // ignore
     }
-  }, [mode]);
+  }, [mode, activeArenaProblemId]);
   const [search, setSearch] = useState("");
   const [diffFilter, setDiffFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -126,7 +130,7 @@ export default function ArenaPracticeView() {
       ]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeArenaProblemId]);
+  }, [activeArenaProblemId, activeProblem?.id]);
 
   useEffect(() => {
     if (!timerRunning) {
@@ -367,7 +371,7 @@ export default function ArenaPracticeView() {
 
   return (
     <div className="dash-panel active-dash-panel" id="view-arena">
-      {mode !== "ide" ? (
+      {mode !== "ide" || !activeProblem ? (
         <div className="lc-problemset-page" id="arena-problemset-view">
           <div className="lc-ps-grid">
             <div className="lc-ps-main">

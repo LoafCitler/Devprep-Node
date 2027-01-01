@@ -84,6 +84,11 @@ export default function ArenaPracticeView() {
 
   // IDE state
   const [lang, setLang] = useState(appSettings.defaultLang || "javascript");
+  useEffect(() => {
+    if (appSettings.defaultLang) {
+      setLang(appSettings.defaultLang);
+    }
+  }, [appSettings.defaultLang]);
   const [descTab, setDescTab] = useState("description");
   const [consoleTab, setConsoleTab] = useState("testcase");
   const [running, setRunning] = useState(false);
